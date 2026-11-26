@@ -75,6 +75,11 @@ const ENGLISH: Record<string, string> = {
   'Le fichier reçu ne semble pas être un document DOCX valide.': 'The file received does not seem to be a valid DOCX document.',
   'La conversion Word vers PDF est momentanément indisponible.': 'Word to PDF conversion is temporarily unavailable.',
   'Erreur pendant la conversion du document Word en PDF.': 'Error during the Word to PDF conversion.',
+  // app/api/resources
+  'Ressource introuvable.': 'Resource not found.',
+  'Impossible d’envoyer le lien pour le moment.': 'We can’t send the link right now.',
+  'Ce lien a expiré. Demande un nouveau lien depuis la page de la ressource.': 'This link has expired. Ask for a new one from the resource page.',
+  'Impossible de préparer le fichier pour le moment.': 'We can’t prepare the file right now.',
 };
 
 /** `french` in the language of the page that called the API route. */

@@ -3,7 +3,7 @@ slug: du-monde-physique-au-numerique-simplifiez-vos-echanges-qr-code
 title: 'Du monde physique au numérique : simplifiez vos échanges grâce au QR Code'
 description: "Découvrez comment les QR codes facilitent le partage instantané d'informations, l'accès au WiFi et la promotion de vos projets sans friction."
 excerpt: "Découvrez comment les QR codes facilitent le partage instantané d'informations, l'accès au WiFi et la promotion de vos projets sans friction."
-category: Technologie
+category: Outils & Astuces
 keywords:
   - informatique
   - technologie

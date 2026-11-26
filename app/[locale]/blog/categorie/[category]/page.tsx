@@ -6,7 +6,7 @@ import { BlogCatalog } from '@/components/blog/BlogCatalog';
 import { CategoryLinks } from '@/components/CategoryLinks';
 import { Newsletter } from '@/components/Newsletter';
 import { getPublishedArticles, type BlogArticle } from '@/lib/blog';
-import { categoryFromSlug, categoryLabel, categorySlug, countByCategory } from '@/lib/categories';
+import { categoryFromSlug, categoryLabel, categorySlug, countByCategory, MERGED_CATEGORIES } from '@/lib/categories';
 import { blogCategoryPath } from '@/lib/category-paths';
 import { pageMetadata, type LocalizedPaths } from '@/lib/seo';
 import { getPublicBaseUrl } from '@/lib/site-url';
@@ -26,6 +26,12 @@ const copy = bilingual({
     Informatique: { title: 'Articles d’informatique', intro: 'Les bases qui servent tous les jours : systèmes de numération, formats de données et notions clés expliquées simplement.' },
     'Base de données': { title: 'Articles sur les bases de données', intro: 'Identifiants, clés primaires et modélisation : des conseils pour concevoir des bases de données solides.' },
     Productivité: { title: 'Articles sur la productivité', intro: 'Des astuces et des outils pour gagner du temps sur les tâches répétitives et mieux organiser ton travail.' },
+    Actus: { title: 'Actus tech', intro: 'Des faits courts et sourcés : ce qui s’est passé, d’où vient l’information et pourquoi ça compte pour toi.' },
+    'Réseau & Télécom': { title: 'Articles réseau et télécom', intro: 'Modèle OSI, 4G, 5G, fibre et réseaux mobiles : comment les données voyagent de ton téléphone jusqu’à Internet, expliqué simplement.' },
+    'IA & Automatisation': { title: 'Articles sur l’IA et l’automatisation', intro: 'Des usages concrets de l’IA pour les développeurs et les petites équipes : gagner du temps sans perdre le contrôle.' },
+    'Informatique de base': { title: 'Les bases de l’informatique', intro: 'Binaire, hexadécimal, formats de données : les notions qui servent tous les jours, expliquées simplement avec des exemples.' },
+    'Outils & Astuces': { title: 'Outils et astuces', intro: 'Des tutoriels pas à pas avec les outils gratuits de JcHub : PDF, images, QR codes et petites tâches du quotidien.' },
+    Entrepreneuriat: { title: 'Articles pour entrepreneurs', intro: 'Lancer et faire tourner ton activité avec des outils gratuits : site, factures, visuels et bonnes pratiques, sans gros budget.' },
   } as Record<string, CategoryText>,
   fallback: (label: string): CategoryText => ({ title: `Articles : ${label}`, intro: `Tous les articles JcHub sur le thème « ${label} » : guides pratiques, retours d’expérience et conseils.` }),
   eyebrow: 'Catégorie du blog',
@@ -48,6 +54,12 @@ const copy = bilingual({
     Informatique: { title: 'Computer science articles', intro: 'The basics you use every day: number systems, data formats and key concepts explained simply.' },
     'Base de données': { title: 'Articles about databases', intro: 'IDs, primary keys and data modeling: advice to design solid databases.' },
     Productivité: { title: 'Articles about productivity', intro: 'Tips and tools to save time on repetitive tasks and organize your work better.' },
+    Actus: { title: 'Tech news', intro: 'Short, sourced facts: what happened, where the information comes from and why it matters to you.' },
+    'Réseau & Télécom': { title: 'Networking and telecom articles', intro: 'OSI model, 4G, 5G, fiber and mobile networks: how data travels from your phone to the Internet, explained simply.' },
+    'IA & Automatisation': { title: 'Articles about AI and automation', intro: 'Concrete uses of AI for developers and small teams: save time without losing control.' },
+    'Informatique de base': { title: 'Computer basics', intro: 'Binary, hexadecimal, data formats: the notions you use every day, explained simply with examples.' },
+    'Outils & Astuces': { title: 'Tools and tips', intro: 'Step-by-step tutorials with JcHub’s free tools: PDFs, images, QR codes and small everyday tasks.' },
+    Entrepreneuriat: { title: 'Articles for entrepreneurs', intro: 'Launch and run your business with free tools: website, invoices, visuals and good practices, without a big budget.' },
   },
   fallback: (label: string): CategoryText => ({ title: `Articles: ${label}`, intro: `All JcHub articles about ${label}: practical guides, lessons learned and tips.` }),
   eyebrow: 'Blog category',
@@ -76,6 +88,10 @@ async function findCategory(slug: string, locale: Locale): Promise<{ category: s
   // The address of the other language moves to the right one, like the articles.
   const other = categoryFromSlug(slug, locale === 'fr' ? 'en' : 'fr', categories);
   if (other) permanentRedirect(blogCategoryPath(other, locale));
+  // A category merged into a section in November 2026 leads to that section.
+  for (const [former, current] of Object.entries(MERGED_CATEGORIES)) {
+    if ((['fr', 'en'] as const).some((language) => categorySlug(former, language) === slug)) permanentRedirect(blogCategoryPath(current, locale));
+  }
   return { category: null, articles };
 }
 

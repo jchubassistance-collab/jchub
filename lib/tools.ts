@@ -901,6 +901,9 @@ export function toToolTranslation(data: unknown): ToolTranslation | undefined {
   };
 }
 
+/** Tag of the shared tools cache; see lib/tools-cache.ts. */
+export const TOOLS_CACHE_TAG = 'tools-catalog';
+
 /** Share catalog reads across requests and keep Firestore throttling off the render path. */
 const TOOL_DOCUMENTS_CACHE_MS = 60_000;
 const TOOL_DOCUMENTS_TIMEOUT_MS = 1_200;
@@ -914,9 +917,16 @@ function readToolDocuments(): Promise<Tool[] | null> {
   if (!toolDocumentsRequest) {
     const request = (async () => {
       try {
-        const { getAdminDb } = await import('@/lib/firebase-admin');
-        const snapshot = await getAdminDb().collection('tools').get();
-        const documents = snapshot.docs.map((document) => toToolRecord(document.data()));
+        // Shared by every server instance (Next data cache), emptied by revalidateTools() when a tool
+        // changes: the catalog is read from Firestore about once an hour instead of every minute
+        // on each instance.
+        const { unstable_cache } = await import('next/cache');
+        const readShared = unstable_cache(async () => {
+          const { getAdminDb } = await import('@/lib/firebase-admin');
+          const snapshot = await getAdminDb().collection('tools').get();
+          return snapshot.docs.map((document) => toToolRecord(document.data()));
+        }, ['tools-catalog'], { tags: [TOOLS_CACHE_TAG], revalidate: 3600 });
+        const documents = await readShared();
         toolDocumentsCache = documents;
         toolDocumentsCachedAt = Date.now();
         toolDocumentsRetryAt = 0;

@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import Script from 'next/script';
 import { useLocale } from 'next-intl';
+import { trackInsight } from '@/lib/insights/client';
 import { GoogleAnalytics } from '@/components/GoogleAnalytics';
 import { Link } from '@/i18n/navigation';
 import { bilingual } from '@/i18n/copy';
@@ -64,6 +65,8 @@ export function AnalyticsConsent({ nonce }: { nonce?: string }) {
   }, []);
 
   const decide = (value: Choice) => {
+    // The choice itself is counted anonymously, without cookie (Control Center › Conversions).
+    trackInsight({ type: 'consent', name: value });
     try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ value, at: Date.now() })); } catch { /* Choice applies to this visit only. */ }
     setBannerOpen(false);
     if (value === 'denied' && choice === 'granted') {

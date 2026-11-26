@@ -1,3 +1,4 @@
+import { revalidateTools } from '@/lib/tools-cache';
 import { after, NextRequest, NextResponse } from 'next/server';
 import { ensureToolTranslation } from '@/lib/content-translation';
 import { reportUserError } from '@/lib/user-error';
@@ -63,6 +64,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     }, { merge: true });
     // A published tool gets (or refreshes) its English version for the English site.
     if (status === 'published') after(() => ensureToolTranslation(id).then(() => undefined, () => reportUserError()));
+    revalidateTools();
     return NextResponse.json({ id, slug: nextSlug, status });
   } catch (error) {
     const code = error instanceof Error ? error.message : 'INTERNAL_ERROR';

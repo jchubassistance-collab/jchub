@@ -49,7 +49,8 @@ export function requestIdOf(request: { headers: HeaderReader }): string {
   return isReportId(id, 'r') ? id : '';
 }
 
-function visitor(headers: HeaderReader) {
+/** IP and location of the visitor, read the same way for the reports and the Control Center. */
+export function requestVisitor(headers: HeaderReader) {
   const peer = headers.get('x-real-ip')?.trim() || '';
   const viaCloudflare = Boolean(peer && isCloudflareIp(peer));
   return { ip: clientIpFromHeaders(headers), viaCloudflare, ...visitorLocation(headers, viaCloudflare) };
@@ -82,7 +83,7 @@ export async function writeRequestReport(request: NextRequest, response: Respons
   try {
     const { search } = request.nextUrl;
     const pathname = redactPath(request.nextUrl.pathname);
-    const location = visitor(request.headers);
+    const location = requestVisitor(request.headers);
     const entry: StoredRequest = buildRequestEntry({
       time: reportIdTime(id),
       method: request.method,
@@ -192,6 +193,11 @@ export function withReport<Args extends unknown[]>(handler: (request: NextReques
           if (typeof body?.error === 'string') summary = body.error;
         }
         await writeOutcome(request, id, { ...outcome, status: outcome.status ?? status, summary: summary || fallback });
+        // API calls also feed the Control Center: tools' processing time, routes' latency and errors.
+        if (new URL(request.url).pathname.startsWith('/api/')) {
+          const { recordApiCall } = await import('@/lib/insights/server-events');
+          await recordApiCall(request, outcome.status ?? status, Date.now() - reportIdTime(id));
+        }
       });
     }
   };
@@ -231,7 +237,7 @@ export async function recordError(cause: unknown, context: ErrorRecordContext = 
     const env = environment();
     const where = context.route || path;
     const fingerprint = errorFingerprint(`${env === 'production' ? '' : `${env}:`}${where}`, `${described.name} ${described.message}`);
-    const location = headers ? visitor(headers) : null;
+    const location = headers ? requestVisitor(headers) : null;
     const userAgent = headers?.get('user-agent') || '';
     const status = context.status ?? described.status ?? (context.source === 'non gérée' ? 500 : undefined);
     const user = context.request ? actors.get(context.request) : undefined;

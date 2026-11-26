@@ -174,6 +174,8 @@ export function shouldTrackRequest(input: { pathname: string; method: string; ge
   const { pathname, method } = input;
   if (method === 'OPTIONS') return false;
   if (isReportsPath(pathname)) return false;
+  // The Control Center's own collection: one entry per beacon would double the reports for nothing.
+  if (pathname === '/api/track') return false;
   if (pathname.startsWith('/_next/') || pathname.startsWith('/__nextjs')) return false;
   if (ASSET_EXTENSION.test(pathname) && !isSuspiciousPath(pathname)) return false;
   const purpose = `${input.get('sec-purpose') || ''} ${input.get('purpose') || ''}`;
