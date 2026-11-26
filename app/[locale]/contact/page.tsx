@@ -218,7 +218,7 @@ export default function ContactPage() {
             <span className="template-home__tech-dot template-home__tech-dot--three" aria-hidden="true" />
             <div className="template-home__circle relative aspect-square w-[min(82vw,400px)] rounded-full bg-gradient-to-br from-[#dbeafe] to-[#bfdbfe] p-[18px] shadow-[40px_40px_80px_rgba(37,99,235,.2),-15px_-15px_40px_rgba(255,255,255,.9)] ring-1 ring-white/60 sm:w-[440px] lg:w-[480px]">
               <div className="template-home__circle-image relative h-full w-full overflow-hidden rounded-full border-[10px] border-white bg-white shadow-inner">
-                <img src="/contact-abstract.svg" alt={t.imageAlt} className="absolute inset-0 h-full w-full object-contain p-0" />
+                <img src="/contact-abstract.webp" alt={t.imageAlt} className="absolute inset-0 h-full w-full object-contain p-0" />
               </div>
               <div className="template-home__badge template-home__badge--bottom absolute -bottom-1 left-0 flex items-center gap-3 rounded-2xl border border-blue-100 bg-white px-4 py-3 shadow-[0_16px_35px_rgba(15,23,42,.12)] sm:-left-8">
                 <span className="grid h-10 w-10 place-items-center rounded-xl bg-blue-50 text-blue-700"><Mail className="h-5 w-5" /></span>

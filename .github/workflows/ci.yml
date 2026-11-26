@@ -1,6 +1,6 @@
-# Lint and unit tests on every Pull Request, including tools generated from the admin.
-# Type checking happens in the Vercel preview build, which must succeed before the
-# admin can approve a generated tool.
+# Lint, type checking and unit tests on every Pull Request, including tools generated
+# from the admin. The Vercel preview build must also succeed before the admin can
+# approve a generated tool.
 name: CI
 
 on:
@@ -22,4 +22,5 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run lint
+      - run: npx tsc --noEmit
       - run: npm test

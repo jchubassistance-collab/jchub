@@ -20,7 +20,10 @@ export async function GET(request: NextRequest) {
       : (aiConfigured ? `Gemini · ${process.env.GEMINI_MODEL || 'gemini-2.5-flash'}` : 'GEMINI_API_KEY manquante');
     const gaConfigured = Boolean(process.env.GA4_PROPERTY_ID?.trim() && (process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL || process.env.FIREBASE_CLIENT_EMAIL) && (process.env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY || process.env.FIREBASE_PRIVATE_KEY));
     const services = [
-      service('Authentification Firebase', Boolean(process.env.NEXT_PUBLIC_FIREBASE_API_KEY || 'AIzaSyA3D7qN9MgnJsBuoMIcNho_09Ctq19FFmU') && Boolean(process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || 'jchub-devs'), 'Configuration Firebase client du projet JcHub'),
+      // lib/firebase.ts falls back to the JcHub project when these are missing: the service works, but say which one.
+      service('Authentification Firebase', true, process.env.NEXT_PUBLIC_FIREBASE_API_KEY?.trim() && process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID?.trim()
+        ? `Projet ${process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID}`
+        : 'Variables NEXT_PUBLIC_FIREBASE_* absentes : configuration par défaut du projet jchub-devs'),
       service('Cloud Firestore (Admin)', hasFirebaseAdminConfig(), hasFirebaseAdminConfig() ? 'Compte de service configuré' : 'FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL et FIREBASE_PRIVATE_KEY requis'),
       service('Agent IA', aiConfigured, aiDetail),
       service('Google Analytics 4', gaConfigured, gaConfigured ? `Propriété ${process.env.GA4_PROPERTY_ID}` : 'Propriété et identifiants du compte de service requis'),
