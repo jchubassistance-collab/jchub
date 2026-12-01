@@ -19,9 +19,10 @@ author: Jessy Ngnambongo
 image: >-
   /api/article-cover?title=WebP+ou+PNG+%3A+quel+format+choisir+pour+ton+site+%3F&category=D%C3%A9veloppement
 readTime: 4 min
-status: scheduled
+status: published
+publishedAt: '2026-12-01T09:11:02.635Z'
 scheduledFor: '2026-12-01T07:00:00.000Z'
-updatedAt: '2026-11-04T14:17:51.276Z'
+updatedAt: '2026-12-01T09:11:02.635Z'
 ---
 Ton site charge lentement, et quelqu’un t’a dit « passe tout en WebP ». Bon conseil… la plupart du temps. Car chaque format a été pensé pour un type d’image, et le mauvais choix donne soit des fichiers trop lourds, soit des images abîmées. Voici comment choisir, image par image.
 

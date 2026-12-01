@@ -20,9 +20,10 @@ author: JcHub
 image: >-
   https://jchub.dev/api/article-cover?title=Gestion+des+encaissements+%3A+comment+formaliser+la+preuve+de+paiement+pour+vos+clients&category=G%C3%A9n%C3%A9rateur+de+re%C3%A7u+de+paiement&sig=MJKowjayf-coEbMK5aAW8_
 readTime: 5 min
-status: scheduled
+status: published
+publishedAt: '2026-12-01T09:11:00.094Z'
 scheduledFor: '2026-11-30T13:44:00.000Z'
-updatedAt: '2026-11-30T13:43:29.005Z'
+updatedAt: '2026-12-01T09:11:00.094Z'
 ---
 # Gestion des encaissements : comment formaliser la preuve de paiement pour vos clients
 
