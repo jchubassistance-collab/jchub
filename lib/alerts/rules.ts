@@ -6,7 +6,7 @@
 
 export type AlertChannel = 'email';
 export type AlertLevel = 'critique' | 'attention' | 'info';
-export type AlertRuleId = 'error_spike' | 'availability' | 'slow_api' | 'traffic_drop' | 'seo_drop';
+export type AlertRuleId = 'error_spike' | 'cron_failed' | 'availability' | 'slow_api' | 'traffic_drop' | 'seo_drop';
 
 export type AlertRuleDefinition = {
   id: AlertRuleId;
@@ -26,6 +26,7 @@ const HOUR = 3600_000;
 
 export const ALERT_RULES: AlertRuleDefinition[] = [
   { id: 'error_spike', label: 'Rafale d’erreurs serveur', description: 'Nombre de réponses 5xx de l’API sur la dernière heure.', threshold: 10, unit: 'erreurs / h', level: 'critique', timing: 'immédiat', cooldownMs: HOUR, channels: ['email'] },
+  { id: 'cron_failed', label: 'Tâche planifiée en échec', description: 'Un cron (publication, traduction, sauvegarde, agents…) répond par une erreur serveur.', threshold: null, unit: '', level: 'critique', timing: 'immédiat', cooldownMs: 6 * HOUR, channels: ['email'] },
   { id: 'availability', label: 'Disponibilité en baisse', description: 'Part des appels d’API sans erreur serveur sur les dernières 24 h.', threshold: 99, unit: '%', level: 'critique', timing: 'quotidien', cooldownMs: 20 * HOUR, channels: ['email'] },
   { id: 'slow_api', label: 'API lente', description: '95ᵉ centile du temps de réponse de l’API sur les dernières 24 h.', threshold: 3000, unit: 'ms', level: 'attention', timing: 'quotidien', cooldownMs: 20 * HOUR, channels: ['email'] },
   { id: 'traffic_drop', label: 'Chute du trafic', description: 'Baisse des visiteurs d’hier par rapport à la moyenne des 7 jours d’avant.', threshold: 50, unit: '% de baisse', level: 'attention', timing: 'quotidien', cooldownMs: 20 * HOUR, channels: ['email'] },
@@ -46,6 +47,13 @@ const nf = (value: number) => new Intl.NumberFormat('fr-FR', { maximumFractionDi
 export function checkErrorSpike(serverErrors: number, threshold: number): Triggered | null {
   if (serverErrors < threshold) return null;
   return { title: `${serverErrors} erreurs serveur en 1 h`, message: `${serverErrors} réponses 5xx de l’API sur la dernière heure (seuil : ${threshold}). Vérifie les rapports d’erreurs.` };
+}
+
+/** A cron answered with a server error; its name comes from the path (/api/cron/backup → backup). */
+export function checkCronFailure(path: string, status: number, summary?: string): Triggered | null {
+  const name = path.match(/^\/api\/cron\/([^/?]+)/)?.[1];
+  if (!name || status < 500) return null;
+  return { title: `Le cron « ${name} » a échoué`, message: `La tâche planifiée ${path} a répondu ${status}${summary ? ` : ${summary}` : ''}. Elle ne sera pas relancée avant sa prochaine exécution prévue.` };
 }
 
 /** Share of API calls without server error over 24 h; below 20 calls the share says nothing. */

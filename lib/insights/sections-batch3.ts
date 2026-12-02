@@ -23,7 +23,8 @@ export async function seoSection(days: number, fresh = false) {
   for (const locale of ['fr', 'en'] as const) {
     for (const article of articles[locale]) {
       pages.push(auditPage({
-        kind: 'article', locale, title: article.title, description: article.description, path: `/${locale}/blog/${article.slug}`,
+        // The article <title> goes through the '%s | JcHub' template of app/[locale]/layout.tsx.
+        kind: 'article', locale, title: article.title, titleSuffix: ' | JcHub', description: article.description, path: `/${locale}/blog/${article.slug}`,
         image: article.image, words: wordCount(article.content), keywords: article.keywords.length, translated: locale === 'en' ? article.translated : undefined,
       }));
     }

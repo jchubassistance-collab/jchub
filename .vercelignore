@@ -13,3 +13,7 @@
 /tests/
 
 /.data
+
+/test-results/
+/playwright-report/
+/tests/e2e/

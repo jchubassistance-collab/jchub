@@ -1,3 +1,4 @@
+import { setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import { ArrowRight, BookOpen, FolderDown, Sparkles, Tag } from 'lucide-react';
 import { BlogCatalog } from '@/components/blog/BlogCatalog';
@@ -57,6 +58,7 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
 export default async function BlogPage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
   if (!isLocale(locale)) notFound();
+  setRequestLocale(locale);
   const t = copy[locale];
   const articles = await getPublishedArticles(locale);
   const featured = articles[0];

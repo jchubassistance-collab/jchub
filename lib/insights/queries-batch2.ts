@@ -163,8 +163,14 @@ export async function apiHealth(range: Range) {
     const ts = num(row.ts);
     const status = Number(row.status) || 0;
     const duration = num(row.value);
-    const hour = Math.floor(ts / 3600_000) * 3600_000;
-    hours.set(hour, [...(hours.get(hour) ?? []), duration]);
+    // Cron jobs run for minutes in the background: in the hourly candles they would crush the
+    // scale of the calls visitors wait for. They stay in the routes table and the error counts.
+    if (!String(row.path).startsWith('/api/cron/')) {
+      // Shifted to the site's time (UTC+1, like the days below): the chart prints timestamps as UTC.
+      const hour = Math.floor((ts + 3600_000) / 3600_000) * 3600_000;
+      const values = hours.get(hour);
+      if (values) values.push(duration); else hours.set(hour, [duration]);
+    }
     const day = new Date(ts + 3600_000).toISOString().slice(0, 10);
     const entry = days.get(day) ?? { day, ok: 0, client: 0, server: 0 };
     if (status >= 500) entry.server += 1; else if (status >= 400) entry.client += 1; else entry.ok += 1;

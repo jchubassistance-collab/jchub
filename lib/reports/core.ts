@@ -242,10 +242,12 @@ const API_INTENTS: Record<string, string | Record<string, string>> = {
 
 const CRON_LABELS: Record<string, string> = {
   'editorial-agent': 'agent éditorial de la semaine',
+  backup: 'sauvegarde quotidienne des données',
   'translate-content': 'traduction des contenus',
   'publish-scheduled': 'publication des contenus programmés',
   'publish-tool-devto': 'publication d’un outil sur DEV',
   'publish-social': 'publication sur les réseaux sociaux',
+  'publish-telegram': 'publication sur la chaîne Telegram',
   'cm-weekly-insights': 'bilan hebdomadaire de l’espace CM',
   'cleanup-conversion-blobs': 'nettoyage des fichiers temporaires',
   'cleanup-reports': 'nettoyage des rapports',
@@ -254,7 +256,7 @@ const CRON_LABELS: Record<string, string> = {
 };
 
 const ADMIN_SECTIONS: Record<string, string> = {
-  '': 'tableau de bord', inbox: 'boîte de réception', analytics: 'acquisition', content: 'contenus', tools: 'outils',
+  '': 'tableau de bord', backups: 'sauvegardes', activity: 'journal d’activité', sauvegardes: 'sauvegardes', journal: 'journal d’activité', inbox: 'boîte de réception', analytics: 'acquisition', content: 'contenus', tools: 'outils',
   users: 'utilisateurs', settings: 'réglages', social: 'réseaux sociaux', agent: 'agent éditorial', cm: 'espace CM',
   'cm-access': 'accès CM', 'cm-accounts': 'comptes CM', login: 'connexion', register: 'inscription', guides: 'guides',
   stats: 'statistiques', reports: 'rapports', catalog: 'catalogue', editorial: 'calendrier éditorial',

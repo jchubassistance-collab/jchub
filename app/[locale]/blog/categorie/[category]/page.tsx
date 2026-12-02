@@ -1,5 +1,5 @@
+import { setRequestLocale } from 'next-intl/server';
 import { notFound, permanentRedirect } from 'next/navigation';
-import { headers } from 'next/headers';
 import type { Metadata } from 'next';
 import { ArrowRight, BookOpen, ChevronRight, Sparkles, Tag } from 'lucide-react';
 import { BlogCatalog } from '@/components/blog/BlogCatalog';
@@ -105,9 +105,15 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   return pageMetadata({ locale, title: text.title, description: text.intro, href: '/blog', paths });
 }
 
+// No page is built ahead: each one is built at its first visit, then served from the cache.
+export function generateStaticParams() {
+  return [];
+}
+
 export default async function BlogCategoryPage({ params }: { params: Params }) {
   const { locale, category: slug } = await params;
   if (!isLocale(locale)) notFound();
+  setRequestLocale(locale);
   const { category, articles } = await findCategory(slug, locale);
   if (!category) notFound();
   const t = copy[locale];
@@ -118,7 +124,6 @@ export default async function BlogCategoryPage({ params }: { params: Params }) {
 
   const baseUrl = getPublicBaseUrl();
   const pageUrl = `${baseUrl}${blogCategoryPath(category, locale)}`;
-  const nonce = (await headers()).get('x-nonce') || undefined;
   const structuredData = {
     '@context': 'https://schema.org',
     '@graph': [
@@ -151,7 +156,7 @@ export default async function BlogCategoryPage({ params }: { params: Params }) {
 
   return (
     <div className="template-home min-h-screen overflow-hidden bg-[#eff6ff] text-[#0f172a]">
-      <script nonce={nonce} type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, '\\u003c') }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, '\\u003c') }} />
       <section className="relative overflow-hidden border-b border-blue-100/80 bg-[radial-gradient(circle_at_12%_15%,rgba(147,197,253,.45),transparent_32%),radial-gradient(circle_at_88%_85%,rgba(191,219,254,.6),transparent_34%),#eff6ff]">
         <div
           aria-hidden="true"

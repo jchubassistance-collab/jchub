@@ -18,3 +18,8 @@ node_modules
 
 # Local Control Center database (lib/insights/db.ts)
 /.data
+
+# Playwright (npm run test:e2e)
+/test-results/
+/playwright-report/
+/playwright/.cache/

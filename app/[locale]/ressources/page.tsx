@@ -1,3 +1,4 @@
+import { setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import { ArrowRight, Check, FolderDown } from 'lucide-react';
 import { pageMetadata } from '@/lib/seo';
@@ -65,9 +66,13 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
   return pageMetadata({ locale, title: copy[locale].metaTitle, description: copy[locale].metaDescription, href: '/ressources' });
 }
 
+// Resources change from the admin (see forgetStoredResources); this is only a safety net.
+export const revalidate = 3600;
+
 export default async function ResourcesPage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
   if (!isLocale(locale)) notFound();
+  setRequestLocale(locale);
   const t = copy[locale];
   const items: LibraryItem[] = (await getPublishedResources()).map((resource) => ({
     id: resource.id,

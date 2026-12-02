@@ -127,7 +127,7 @@ export type Ohlc = { time: string | number; open: number; high: number; low: num
  * Candlestick chart (TradingView lightweight-charts). `time` is a day ("2026-11-04") or a Unix
  * time in seconds; `format` writes the values on the price scale. Green when close > open.
  */
-export function OhlcChart({ data, format, height = 300 }: { data: Ohlc[]; format: (value: number) => string; height?: number }) {
+export function OhlcChart({ data, format, height = 300, logScale = false }: { data: Ohlc[]; format: (value: number) => string; height?: number; logScale?: boolean }) {
   const container = useRef<HTMLDivElement>(null);
   const formatter = useRef(format);
   useEffect(() => { formatter.current = format; });
@@ -136,24 +136,28 @@ export function OhlcChart({ data, format, height = 300 }: { data: Ohlc[]; format
     if (!element) return;
     let disposed = false;
     let remove: (() => void) | undefined;
-    void import('lightweight-charts').then(({ createChart, CandlestickSeries, ColorType }) => {
+    void import('lightweight-charts').then(({ createChart, CandlestickSeries, ColorType, PriceScaleMode }) => {
       if (disposed) return;
       const chart = createChart(element, {
         height,
         layout: { background: { type: ColorType.Solid, color: '#ffffff' }, textColor: '#64748b', fontSize: 11 },
         grid: { vertLines: { color: '#f1f5f9' }, horzLines: { color: '#f1f5f9' } },
-        rightPriceScale: { borderColor: '#e2e8f0' },
+        // Logarithmic: a few very slow calls no longer flatten every other candle.
+        rightPriceScale: { borderColor: '#e2e8f0', mode: logScale ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal },
         timeScale: { borderColor: '#e2e8f0', timeVisible: typeof data[0]?.time === 'number' },
         localization: { locale: 'fr-FR', priceFormatter: (value: number) => formatter.current(value) },
         autoSize: true,
       });
       const series = chart.addSeries(CandlestickSeries, { upColor: '#16a34a', downColor: '#ef4444', borderVisible: false, wickUpColor: '#16a34a', wickDownColor: '#ef4444' });
-      series.setData(data.map((point) => ({ ...point, time: point.time as never })));
+      // A log scale cannot place 0: floor every value at 1.
+      series.setData(data.map((point) => (logScale
+        ? { time: point.time as never, open: Math.max(1, point.open), high: Math.max(1, point.high), low: Math.max(1, point.low), close: Math.max(1, point.close) }
+        : { ...point, time: point.time as never })));
       chart.timeScale().fitContent();
       remove = () => chart.remove();
     });
     return () => { disposed = true; remove?.(); };
-  }, [data, height]);
+  }, [data, height, logScale]);
   return <div ref={container} style={{ height }} className="w-full" />;
 }
 
@@ -166,8 +170,8 @@ export function CandleChart({ candles, height = 300 }: { candles: Candle[]; heig
 }
 
 export const SOURCE_LABELS: Record<string, string> = {
-  google: 'Google', facebook: 'Facebook', instagram: 'Instagram', linkedin: 'LinkedIn', whatsapp: 'WhatsApp', x: 'X (Twitter)', youtube: 'YouTube', bing: 'Bing', 'autre-moteur': 'Autres moteurs', direct: 'Accès direct', 'site-referent': 'Sites référents',
+  google: 'Google', facebook: 'Facebook', instagram: 'Instagram', linkedin: 'LinkedIn', whatsapp: 'WhatsApp', telegram: 'Telegram', x: 'X (Twitter)', youtube: 'YouTube', bing: 'Bing', 'autre-moteur': 'Autres moteurs', direct: 'Accès direct', 'site-referent': 'Sites référents',
 };
 export const SOURCE_COLORS: Record<string, string> = {
-  google: '#2563eb', facebook: '#1877f2', instagram: '#e1306c', linkedin: '#0a66c2', whatsapp: '#25d366', x: '#0f172a', youtube: '#ff0000', bing: '#06b6d4', 'autre-moteur': '#84cc16', direct: '#94a3b8', 'site-referent': '#f59e0b',
+  google: '#2563eb', facebook: '#1877f2', instagram: '#e1306c', linkedin: '#0a66c2', whatsapp: '#25d366', telegram: '#26a5e4', x: '#0f172a', youtube: '#ff0000', bing: '#06b6d4', 'autre-moteur': '#84cc16', direct: '#94a3b8', 'site-referent': '#f59e0b',
 };

@@ -17,6 +17,8 @@ export type AuditInput = {
   words?: number;
   keywords?: number;
   translated?: boolean;
+  /** Text the page template adds after the title in the <title> tag (" | JcHub" for articles): it counts in what Google shows. */
+  titleSuffix?: string;
 };
 
 /** Google shows about 60 characters of a title and 155 of a description. */
@@ -27,9 +29,11 @@ export function auditPage(page: AuditInput): AuditedPage {
   const issues: SeoIssue[] = [];
   const title = page.title.trim();
   const description = page.description.trim();
+  const shownLength = title.length + (page.titleSuffix?.length ?? 0);
+  const suffixNote = page.titleSuffix ? `, avec « ${page.titleSuffix.trim()} »` : '';
   if (!title) issues.push({ level: 'error', text: 'Titre manquant' });
-  else if (title.length > TITLE_RANGE[1]) issues.push({ level: 'warning', text: `Titre trop long (${title.length} caractères, coupé par Google au-delà de ${TITLE_RANGE[1]})` });
-  else if (title.length < TITLE_RANGE[0]) issues.push({ level: 'warning', text: `Titre court (${title.length} caractères)` });
+  else if (shownLength > TITLE_RANGE[1]) issues.push({ level: 'warning', text: `Titre trop long (${shownLength} caractères${suffixNote}, coupé par Google au-delà de ${TITLE_RANGE[1]})` });
+  else if (shownLength < TITLE_RANGE[0]) issues.push({ level: 'warning', text: `Titre court (${shownLength} caractères${suffixNote})` });
   if (!description) issues.push({ level: 'error', text: 'Description manquante' });
   else if (description.length > DESCRIPTION_RANGE[1]) issues.push({ level: 'warning', text: `Description trop longue (${description.length} caractères)` });
   else if (description.length < DESCRIPTION_RANGE[0]) issues.push({ level: 'warning', text: `Description courte (${description.length} caractères)` });

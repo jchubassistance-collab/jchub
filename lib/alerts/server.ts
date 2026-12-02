@@ -4,7 +4,7 @@ import { insightsDb, query, takeLock } from '@/lib/insights/db';
 import { dailyAudience, num, percentile } from '@/lib/insights/queries';
 import { sendEmail } from '@/lib/alerts/channels';
 import {
-  ALERT_RULES, checkAvailability, checkErrorSpike, checkSeoDrop, checkSlowApi, checkTrafficDrop, ruleDefinition,
+  ALERT_RULES, checkAvailability, checkCronFailure, checkErrorSpike, checkSeoDrop, checkSlowApi, checkTrafficDrop, ruleDefinition,
   type AlertRuleId, type RuleSettings, type Triggered,
 } from '@/lib/alerts/rules';
 
@@ -43,6 +43,8 @@ export type RaiseOptions = {
   link?: string;
   /** A test from the Alertes page: sent even when the rule is off, without cooldown. */
   test?: boolean;
+  /** Cooldown key when one rule covers several sources (one per cron), instead of alert:<rule>. */
+  lockKey?: string;
 };
 
 /** E-mails an alert if its rule is on and out of its cooldown, and logs it. */
@@ -50,7 +52,7 @@ export async function raiseAlert(ruleId: AlertRuleId, alert: Triggered, options:
   const rule = ruleDefinition(ruleId);
   if (!rule) return null;
   if (!options.test && !(await ruleSettings()).find((item) => item.id === ruleId)?.enabled) return null;
-  if (!options.test && !(await takeLock(`alert:${ruleId}`, rule.cooldownMs))) return null;
+  if (!options.test && !(await takeLock(options.lockKey ?? `alert:${ruleId}`, rule.cooldownMs))) return null;
   const link = options.link ?? adminUrl('/admin/insights/alertes');
   const result = await sendEmail(
     `[${rule.level === 'critique' ? 'Critique' : 'Attention'}] JcHub — ${alert.title}`,
@@ -88,6 +90,15 @@ export async function onServerError(): Promise<void> {
   const [row] = await query<{ n: number }>("SELECT COUNT(*) AS n FROM events WHERE type IN ('api_call', 'tool_api') AND origin = 'server' AND CAST(name AS INTEGER) >= 500 AND ts >= ?", [Date.now() - HOUR]);
   const triggered = checkErrorSpike(num(row?.n), setting.threshold);
   if (triggered) await raiseAlert('error_spike', triggered, { link: adminUrl('/admin/reports?tab=errors') });
+}
+
+/** After a cron answered 5xx: one e-mail per cron and per cooldown, not one per failure. */
+export async function onCronFailure(path: string, status: number, summary?: string): Promise<void> {
+  if (!isProduction()) return;
+  const triggered = checkCronFailure(path, status, summary);
+  if (!triggered) return;
+  const name = path.split('/')[3];
+  await raiseAlert('cron_failed', triggered, { link: adminUrl('/admin/reports?tab=errors'), lockKey: `alert:cron_failed:${name}` });
 }
 
 /** The daily checks (cron at 7:00): availability, latency, traffic and Google clicks. */

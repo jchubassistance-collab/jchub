@@ -37,7 +37,10 @@ export async function sendEmail(subject: string, text: string, attachments: Atta
       cache: 'no-store',
       signal: AbortSignal.timeout(20_000),
     });
-    return response.ok ? { ok: true } : { ok: false, detail: `Brevo ${response.status}` };
+    if (response.ok) return { ok: true };
+    // Brevo says why ("sender not valid", "unauthorized"…): shown on the Alertes page.
+    const body = await response.json().catch(() => null) as { message?: unknown } | null;
+    return { ok: false, detail: `Brevo ${response.status}${typeof body?.message === 'string' ? ` : ${body.message.slice(0, 200)}` : ''}` };
   } catch {
     return { ok: false, detail: 'Échec réseau vers Brevo' };
   }

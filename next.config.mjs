@@ -4,6 +4,10 @@ import createNextIntlPlugin from 'next-intl/plugin';
 
 const withNextIntl = createNextIntlPlugin('./i18n/request.ts');
 
+// Same defaults as proxy.ts.
+const ADMIN_HOST = (process.env.ADMIN_HOST || 'admin.jchub.dev').toLowerCase();
+const PUBLIC_HOST = (process.env.PUBLIC_HOST || 'jchub.dev').toLowerCase();
+
 const facebookRedirectUri = process.env.FACEBOOK_REDIRECT_URI || process.env.META_REDIRECT_URI;
 let facebookOAuthHost;
 try {
@@ -16,6 +20,9 @@ try {
 const nextConfig = {
   experimental: {
     agentUpgrade: 'security',
+    // Two root layouts (app/[locale] and app/admin): the 404 of an unknown address is
+    // app/global-not-found.tsx.
+    globalNotFound: true,
   },
   allowedDevOrigins: ['127.0.0.1', ...(facebookOAuthHost ? [facebookOAuthHost] : [])],
   images: {
@@ -38,6 +45,19 @@ const nextConfig = {
   async redirects() {
     // Former paid-offer pages: keep any indexed links and backlinks useful.
     return [
+      // The home page, first address of most visits: redirected by Vercel's routing before the
+      // proxy, so no function runs (proxy.ts still covers the other unprefixed addresses).
+      // Limited to the public host: admin.jchub.dev/ is handled by proxy.ts.
+      { source: '/', has: [{ type: 'host', value: 'jchub\\.dev' }], destination: '/fr', permanent: true },
+      // The admin host served a full copy of the public site, crawled by Google as duplicate
+      // pages. Its public addresses now lead to the public host; /admin, the API, Next.js assets
+      // and files (robots.txt, images…) stay on it. / is handled by proxy.ts.
+      {
+        source: '/:path((?!admin(?:/|$)|api/|_next/|.*[.][^/]+$).+)',
+        has: [{ type: 'host', value: ADMIN_HOST.replaceAll('.', '\\.') }],
+        destination: `https://${PUBLIC_HOST}/:path`,
+        permanent: true,
+      },
       { source: '/about', destination: '/fr/a-propos', permanent: true },
       { source: '/pricing', destination: '/fr/outils', permanent: true },
       { source: '/checkout', destination: '/fr/outils', permanent: true },
@@ -68,8 +88,8 @@ const nextConfig = {
         ],
       },
       {
-        // The social cards and the public tool catalog set their own CDN cache headers.
-        source: '/api/:path((?!article-cover$|tool-assistant$|kit-image/).*)',
+        // The social cards, the public tool catalog and the public API (/api/public) set their own CDN cache headers.
+        source: '/api/:path((?!article-cover$|tool-assistant$|kit-image/|public/).*)',
         headers: [
           { key: 'Cache-Control', value: 'no-store, max-age=0' },
           { key: 'CDN-Cache-Control', value: 'no-store' },

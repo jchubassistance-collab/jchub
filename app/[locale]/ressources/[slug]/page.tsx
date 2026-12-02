@@ -1,8 +1,10 @@
+import { setRequestLocale } from 'next-intl/server';
 import { Suspense } from 'react';
 import NextLink from 'next/link';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { AlertTriangle, ArrowRight, ChevronRight, Mail } from 'lucide-react';
 import { pageMetadata } from '@/lib/seo';
+import { getPublicBaseUrl } from '@/lib/site-url';
 import type { Resource, ResourceKind } from '@/lib/resources';
 import { findPublishedResource, getPublishedResources } from '@/lib/resource-store';
 import { downloadName } from '@/lib/download-name';
@@ -79,9 +81,18 @@ export async function generateMetadata({ params }: { params: Params }) {
   });
 }
 
+// No page is built ahead: each one is built at its first visit, then served from the cache.
+export function generateStaticParams() {
+  return [];
+}
+
+// Resources change from the admin (see forgetStoredResources); this is only a safety net.
+export const revalidate = 3600;
+
 export default async function ResourcePage({ params }: { params: Params }) {
   const { locale, slug } = await params;
   if (!isLocale(locale)) notFound();
+  setRequestLocale(locale);
   const found = await findPublishedResource(slug, locale);
   if (!found) notFound();
   // A slug of the other language moves to this language's address.
@@ -92,8 +103,38 @@ export default async function ResourcePage({ params }: { params: Params }) {
   const updated = new Intl.DateTimeFormat(INTL_LOCALE[locale], { dateStyle: 'long' }).format(new Date(`${resource.updated}T12:00:00Z`));
   const others = (await getPublishedResources()).filter((candidate) => candidate.id !== resource.id).slice(0, 4);
 
+  const baseUrl = getPublicBaseUrl();
+  const pageUrl = `${baseUrl}${getPathname({ locale, href: resourceHref(resource, locale) })}`;
+  const structuredData = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'LearningResource',
+        name: text.title,
+        headline: text.seoTitle,
+        description: text.seoDescription,
+        url: pageUrl,
+        inLanguage: locale,
+        learningResourceType: t.kinds[resource.kind],
+        isAccessibleForFree: true,
+        dateModified: resource.updated,
+        author: { '@type': 'Person', name: 'Jessy Ngnambongo', url: baseUrl },
+        publisher: { '@type': 'Organization', name: 'JcHub', url: baseUrl },
+      },
+      {
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: t.home, item: `${baseUrl}${getPathname({ locale, href: '/' })}` },
+          { '@type': 'ListItem', position: 2, name: t.resources, item: `${baseUrl}${getPathname({ locale, href: '/ressources' })}` },
+          { '@type': 'ListItem', position: 3, name: text.title, item: pageUrl },
+        ],
+      },
+    ],
+  };
+
   return (
     <div className="template-home overflow-hidden bg-[#eff6ff] text-[#0f172a]" style={{ fontFamily: 'Inter, ui-sans-serif, system-ui, sans-serif' }}>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, '\\u003c') }} />
       <section className="relative isolate overflow-hidden bg-[radial-gradient(circle_at_12%_15%,rgba(147,197,253,.45),transparent_32%),radial-gradient(circle_at_88%_85%,rgba(191,219,254,.6),transparent_34%),#eff6ff]">
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-60" style={{ backgroundImage: 'linear-gradient(rgba(37,99,235,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(37,99,235,.045) 1px,transparent 1px)', backgroundSize: '40px 40px', maskImage: 'radial-gradient(circle at center,black 30%,transparent 100%)' }} />
         <div className="relative mx-auto max-w-5xl px-5 pb-12 pt-8 sm:px-8 lg:pb-16">

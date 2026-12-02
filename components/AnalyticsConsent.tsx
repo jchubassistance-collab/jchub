@@ -50,7 +50,7 @@ function clearAnalyticsCookies() {
 }
 
 /** Audience trackers (GA4, Metricool) load only after an explicit opt-in. */
-export function AnalyticsConsent({ nonce }: { nonce?: string }) {
+export function AnalyticsConsent() {
   const t = copy[useLocale()];
   const [choice, setChoice] = useState<Choice | null>(null);
   const [bannerOpen, setBannerOpen] = useState(false);
@@ -82,10 +82,9 @@ export function AnalyticsConsent({ nonce }: { nonce?: string }) {
     <>
       {choice === 'granted' && (
         <>
-          <GoogleAnalytics nonce={nonce} />
+          <GoogleAnalytics />
           <Script
             src="https://tracker.metricool.com/resources/be.js"
-            nonce={nonce}
             strategy="lazyOnload"
             onLoad={() => (window as typeof window & { beTracker?: { t: (options: { hash: string }) => void } }).beTracker?.t({ hash: 'cf3c77b7b68bec375b5ba0a7a2f6716' })}
           />

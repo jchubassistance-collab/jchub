@@ -77,8 +77,8 @@ export default function InsightsPerformancePage() {
         ))}
       </section>
 
-      <Panel title="Latence des API par heure" subtitle="Une bougie par heure : mèche basse = appel le plus rapide, ouverture = médiane (p50), clôture = 95e centile (p95), mèche haute = appel le plus lent. Une bougie haute signale une heure où certains appels ont traîné.">
-        {candles.length ? <OhlcChart data={candles} format={(value) => (value >= 1000 ? `${(value / 1000).toFixed(1)} s` : `${Math.round(value)} ms`)} /> : <p className="py-10 text-center text-xs text-slate-400">Pas encore d’appels mesurés : la latence de toutes les routes est enregistrée depuis ce déploiement.</p>}
+      <Panel title="Latence des API par heure" subtitle="Une bougie par heure : mèche basse = appel le plus rapide, ouverture = médiane (p50), clôture = 95e centile (p95), mèche haute = appel le plus lent. Une bougie haute signale une heure où certains appels ont traîné. Échelle logarithmique, crons exclus (ils figurent dans le tableau des routes).">
+        {candles.length ? <OhlcChart data={candles} logScale format={(value) => (value >= 1000 ? `${(value / 1000).toFixed(1)} s` : `${Math.round(value)} ms`)} /> : <p className="py-10 text-center text-xs text-slate-400">Pas encore d’appels mesurés : la latence de toutes les routes est enregistrée depuis ce déploiement.</p>}
       </Panel>
 
       <section className="grid gap-4 xl:grid-cols-12">

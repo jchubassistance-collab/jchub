@@ -9,6 +9,10 @@ const ENGLISH: Record<string, string> = {
   // lib/rate-limit.ts
   'Service temporairement indisponible.': 'Service temporarily unavailable.',
   'Trop de demandes. Réessaie dans quelques instants.': 'Too many requests. Try again in a moment.',
+  // app/api/tools/email-signature-image/route.ts
+  'L’image est trop lourde (1 Mo au maximum).': 'The image is too large (1 MB at most).',
+  'Image invalide.': 'Invalid image.',
+  'Impossible d’enregistrer l’image pour le moment. Colle plutôt l’adresse d’une image déjà en ligne.': 'The image could not be saved right now. Paste the address of an image that is already online instead.',
   'Tu as utilisé tes 5 recherches assistées du jour. Reviens demain 🙂': 'You have used your 5 assisted searches for today. Come back tomorrow 🙂',
   'Limite atteinte : 5 conversions par outil et par jour. Réessaie demain.': 'Limit reached: 5 conversions per tool per day. Try again tomorrow.',
   // lib/temporary-conversion-blobs.ts

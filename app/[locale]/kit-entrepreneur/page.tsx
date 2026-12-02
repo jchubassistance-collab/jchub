@@ -1,3 +1,4 @@
+import { setRequestLocale } from 'next-intl/server';
 import NextLink from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArrowRight, Briefcase, Check, FileText, FolderOpen, Gift, Palette, Receipt, Store, Sparkles } from 'lucide-react';
@@ -128,12 +129,13 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
   return pageMetadata({ locale, title: copy[locale].metaTitle, description: copy[locale].metaDescription, href: '/kit-entrepreneur' });
 }
 
-// Tools go live on their publication date: the kit fills up without a new deployment.
-export const dynamic = 'force-dynamic';
+// Built once, then rebuilt at most hourly: tools appear on their publication date and visible days.
+export const revalidate = 3600;
 
 export default async function BusinessKitPage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
   if (!isLocale(locale)) notFound();
+  setRequestLocale(locale);
   const t = copy[locale];
   const published = new Map((await getPublishedTools()).map((tool) => [tool.slug, tool]));
   const needs = NEEDS

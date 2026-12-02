@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkAvailability, checkErrorSpike, checkSeoDrop, checkSlowApi, checkTrafficDrop, ALERT_RULES } from '../lib/alerts/rules.ts';
+import { checkAvailability, checkCronFailure, checkErrorSpike, checkSeoDrop, checkSlowApi, checkTrafficDrop, ALERT_RULES } from '../lib/alerts/rules.ts';
 import { monthLabel, monthRange, pdfText, previousMonth, toCsv } from '../lib/insights/report-format.ts';
 import { auditPage, auditSummary, seoOpportunities, wordCount } from '../lib/insights/seo-audit.ts';
 
@@ -90,6 +90,15 @@ test('l’audit SEO signale titres, descriptions et articles incomplets', () => 
   assert.equal(wordCount('# Titre\n\nUn deux trois.\n\n```js\nconst x = 1;\n```'), 4);
 });
 
+test('le titre d’un article compte le « | JcHub » que le modèle de page ajoute', () => {
+  const page = { kind: 'article', locale: 'fr', description: 'Le modèle OSI expliqué couche par couche, avec des exemples concrets du quotidien pour enfin tout comprendre.', path: '/fr/blog/osi', image: '/blog/osi.svg', words: 900, keywords: 4 };
+  const title = 'Comprendre le modèle OSI : rôle et fonctionnement des 7 couches'; // 63 caractères
+  assert.deepEqual(auditPage({ ...page, title }).issues, []);
+  const withSuffix = auditPage({ ...page, title, titleSuffix: ' | JcHub' });
+  assert.match(withSuffix.issues[0].text, /Titre trop long \(71 caractères, avec « \| JcHub »/);
+  assert.equal(withSuffix.title, title);
+});
+
 test('les opportunités SEO sont les requêtes vues souvent mais peu cliquées', () => {
   const rows = [
     { key: 'déjà bien', clicks: 50, impressions: 400, ctr: 12.5, position: 2 },
@@ -136,4 +145,12 @@ test('les graphiques Excel sont ajoutés au classeur avec leurs références', a
   assert.ok(files['xl/charts/chart1.xml'] && files['xl/charts/chart2.xml']);
   assert.match(strFromU8(files['xl/drawings/_rels/drawing1.xml.rels']), /chart2\.xml/);
   assert.match(strFromU8(files['[Content_Types].xml']), /drawingml\.chart\+xml/);
+});
+
+test('a failed cron raises an alert named after the cron', () => {
+  assert.equal(checkCronFailure('/api/cron/backup', 200), null);
+  assert.equal(checkCronFailure('/api/admin/tools', 500), null);
+  const alert = checkCronFailure('/api/cron/publish-social', 503, 'Planificateur social indisponible.');
+  assert.match(alert.title, /publish-social/);
+  assert.match(alert.message, /503 : Planificateur social indisponible/);
 });

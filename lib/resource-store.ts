@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { revalidatePath } from 'next/cache';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { getAdminDb, hasFirebaseAdminConfig } from '@/lib/firebase-admin';
 import { reportUserError } from '@/lib/user-error';
@@ -71,10 +72,17 @@ export async function createResourceDraft(resource: EditableResource, meta: { to
   return toStoredResource(reference.id, { ...fields, createdAt: now, updatedAt: now })!;
 }
 
-/** Called after an admin change, so this server shows it at once. */
+/** Called after an admin change, so this server and the built public pages show it at once. */
 export function forgetStoredResources() {
   cache = null;
   cachedAt = 0;
+  try {
+    // The resource pages, and the other pages that list resources, are rebuilt on their next visit.
+    revalidatePath('/[locale]', 'layout');
+  } catch (error) {
+    // Outside a request (a script): no page cache to clear.
+    console.warn('[ressources] Pages non rafraîchies :', error instanceof Error ? error.message : error);
+  }
 }
 
 async function storedResourcesWithoutBlocking(): Promise<StoredResource[]> {
