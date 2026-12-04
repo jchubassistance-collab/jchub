@@ -15,6 +15,6 @@ const GREETINGS: Record<string, Greeting> = {
 
 export function GET(request: NextRequest) {
   const language = request.nextUrl.searchParams.get('boom') === '1' ? 'sw' : (request.nextUrl.searchParams.get('lang') || 'fr');
-  const greeting = GREETINGS[language];
+  const greeting = GREETINGS[language] ?? GREETINGS.fr;
   return NextResponse.json({ language, message: greeting.text.toUpperCase() });
 }
