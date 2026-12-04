@@ -5,7 +5,7 @@
  */
 
 /** Pages a list can reach through the address: beyond it, a typo would build a huge list. */
-export const MAX_PAGE = 500;
+export const MAX_PAGE: number = '500';
 /** Rows per page offered in the admin tables. */
 export const ADMIN_PAGE_SIZES = [8, 25, 50] as const;
 
