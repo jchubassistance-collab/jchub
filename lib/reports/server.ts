@@ -13,6 +13,7 @@ import {
 import { increment, rtdbGet, rtdbUpdate } from '@/lib/reports/rtdb';
 import { reportsEnabled, reportsEnvironment as environment, requestIdOf, requestVisitor } from '@/lib/reports/proxy';
 import type { UserErrorContext } from '@/lib/user-error';
+import { requestIncidentRepair } from '@/lib/auto-repair/dispatch';
 
 // The proxy's part lives in lib/reports/proxy.ts, kept light; the routes keep importing it from here.
 export { REQUEST_ID_HEADER, reportsEnabled, requestIdOf, requestVisitor, startRequestReport, writeRequestReport } from '@/lib/reports/proxy';
@@ -216,6 +217,14 @@ export async function recordError(cause: unknown, context: ErrorRecordContext = 
       if (context.source === 'non gérée') values[`${requestPath(requestId)}/st`] = 500;
     }
     await rtdbUpdate('', values, 5000);
+
+    // A new production server error (or one that keeps coming back) goes to the auto-repair,
+    // which asks the admin on Telegram before anything is deployed (lib/auto-repair/dispatch.ts).
+    await requestIncidentRepair({
+      kind: 'server-error', fingerprint, reportId: id, name: described.name, message: described.message,
+      stack: described.stack, code: described.code, status: status ?? null, route: entry.rt || '', path,
+      method: entry.m || '', source: context.source || 'gérée', occurrences: occurrence, firstAt: previous?.first || now, lastAt: now,
+    }, { environment: env });
 
     if (email) await sendErrorEmail(id, entry, { occurrences: occurrence, quiet: previous?.quiet || 0, firstAt: previous?.first });
     return id;

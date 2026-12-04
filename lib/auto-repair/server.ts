@@ -1,17 +1,19 @@
 import 'server-only';
+import { github, githubRepo } from '@/lib/auto-repair/github';
 import {
-  autoRepairAdminIds, autoRepairToken, parseRepairCallback, telegramCall,
-  type InlineKeyboard,
+  REPAIR_MESSAGES, autoRepairAdminIds, autoRepairToken, formatWhen, htmlMessage, parseRepairCallback,
+  statusKeyboard, telegramCall, type InlineKeyboard,
 } from '@/lib/auto-repair/telegram';
 
 /**
- * What the auto-repair bot does with the admin's buttons. The state of each repair lives in its
- * GitHub pull request (labels auto-repair/pending, /approved, /rejected), not in the database.
- * AUTOREPAIR_GITHUB_TOKEN (or GITHUB_TOKEN) needs Pull requests, Issues and Actions: write.
+ * What the auto-repair bot does with the admin's messages and buttons. The state of each repair
+ * lives in its GitHub pull request (labels auto-repair/pending, /approved, /rejected), not in the
+ * database. Once decided, the request's buttons become its status (approved, rejected, expired…).
  */
 
 export const LABELS = {
   base: 'auto-repair',
+  auto: 'auto-repair/auto',
   pending: 'auto-repair/pending',
   approved: 'auto-repair/approved',
   rejected: 'auto-repair/rejected',
@@ -20,8 +22,8 @@ export const LABELS = {
 /** An approval asked more than a day ago is no longer valid: the bot asks again on the next failure. */
 const APPROVAL_TTL_SECONDS = 24 * 60 * 60;
 
-type GithubRepo = { token: string; owner: string; repo: string; base: string };
-type PullRequest = { number: number; state: string; merged: boolean; html_url: string; head: { sha: string }; labels: Array<{ name: string }> };
+type PullRequest = { number: number; state: string; merged: boolean; html_url: string; title: string; created_at: string; head: { sha: string }; labels: Array<{ name: string }> };
+type Callback = NonNullable<TelegramUpdate['callback_query']>;
 
 export type TelegramUpdate = {
   message?: { chat: { id: number; type: string }; from?: { id: number }; text?: string };
@@ -29,55 +31,33 @@ export type TelegramUpdate = {
     id: string;
     data?: string;
     from: { id: number; first_name?: string; username?: string };
-    message?: { message_id: number; date: number; text?: string; chat: { id: number; type: string }; reply_markup?: { inline_keyboard: InlineKeyboard } };
+    message?: { message_id: number; date: number; chat: { id: number; type: string } };
   };
 };
-
-function githubRepo(): GithubRepo | null {
-  const token = (process.env.AUTOREPAIR_GITHUB_TOKEN || process.env.GITHUB_TOKEN)?.trim();
-  const repository = process.env.GITHUB_REPOSITORY?.trim() || 'jchub';
-  const [owner, repo] = repository.includes('/')
-    ? repository.split('/')
-    : [process.env.GITHUB_OWNER?.trim() || 'jchubassistance-collab', repository];
-  if (!token || !/^[\w.-]+$/.test(owner || '') || !/^[\w.-]+$/.test(repo || '')) return null;
-  return { token, owner, repo, base: process.env.AUTOREPAIR_BASE_BRANCH?.trim() || 'main' };
-}
-
-async function github<T>(config: GithubRepo, path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
-  const response = await fetch(`https://api.github.com/repos/${config.owner}/${config.repo}${path}`, {
-    method: init.method || 'GET',
-    headers: {
-      Accept: 'application/vnd.github+json',
-      Authorization: `Bearer ${config.token}`,
-      'Content-Type': 'application/json',
-      'User-Agent': 'jchub-auto-repair',
-      'X-GitHub-Api-Version': '2022-11-28',
-    },
-    body: init.body === undefined ? undefined : JSON.stringify(init.body),
-    cache: 'no-store',
-    signal: AbortSignal.timeout(15_000),
-  });
-  if (response.status === 204) return undefined as T;
-  const data = await response.json().catch(() => null) as { message?: string } | null;
-  if (!response.ok) throw new Error(`GitHub ${response.status} : ${String(data?.message || 'erreur inconnue').slice(0, 200)}`);
-  return data as T;
-}
 
 const answer = (token: string, id: string, text: string) =>
   telegramCall(token, 'answerCallbackQuery', { callback_query_id: id, text, show_alert: text.length > 60 }).catch(() => undefined);
 
-/** Writes the outcome under the original request and keeps only its link button. */
-async function closeRequest(token: string, callback: NonNullable<TelegramUpdate['callback_query']>, outcome: string) {
+/** Turns the request's buttons into its outcome, linked to the pull request. */
+async function settle(token: string, callback: Callback, keyboard: InlineKeyboard) {
   const message = callback.message;
   if (!message) return;
-  const links = (message.reply_markup?.inline_keyboard ?? []).map((row) => row.filter((button) => 'url' in button)).filter((row) => row.length);
-  await telegramCall(token, 'editMessageText', {
-    chat_id: message.chat.id,
-    message_id: message.message_id,
-    text: `${message.text || ''}\n\n${outcome}`.slice(0, 4000),
-    link_preview_options: { is_disabled: true },
-    reply_markup: { inline_keyboard: links },
+  await telegramCall(token, 'editMessageReplyMarkup', {
+    chat_id: message.chat.id, message_id: message.message_id, reply_markup: { inline_keyboard: keyboard },
   }).catch(() => undefined);
+}
+
+async function sendStatus(token: string, chatId: number) {
+  const repo = githubRepo();
+  if (!repo) {
+    await telegramCall(token, 'sendMessage', htmlMessage(chatId, REPAIR_MESSAGES.failed('GitHub n’est pas configuré sur le site.', 'AUTOREPAIR_GITHUB_TOKEN manquant sur Vercel.')));
+    return;
+  }
+  const pulls = await github<PullRequest[]>(repo, `/pulls?state=open&per_page=50`);
+  const repairs = pulls
+    .filter((pull) => pull.labels.some((label) => label.name === LABELS.base))
+    .map((pull) => ({ number: pull.number, title: pull.title, url: pull.html_url, labels: pull.labels.map((label) => label.name), createdAt: pull.created_at }));
+  await telegramCall(token, 'sendMessage', htmlMessage(chatId, REPAIR_MESSAGES.status(repairs)));
 }
 
 export async function handleAutoRepairUpdate(update: TelegramUpdate): Promise<string> {
@@ -88,8 +68,9 @@ export async function handleAutoRepairUpdate(update: TelegramUpdate): Promise<st
   if (update.message) {
     const { chat, from, text } = update.message;
     if (chat.type !== 'private' || !from || !admins.includes(from.id)) return 'ignored';
-    if (/^\/(start|aide|help)\b/.test(text || '')) {
-      await telegramCall(token, 'sendMessage', { chat_id: chat.id, text: '🛠️ Bot d’auto-repair JcHub actif.\n\nTu recevras ici les réparations qui demandent ton approbation, les échecs et les déploiements. Les boutons Approuver / Refuser n’agissent que pour toi.' });
+    if (/^\/(etat|état|status)\b/i.test(text || '')) { await sendStatus(token, chat.id); return 'status'; }
+    if (/^\/(start|aide|help)\b/i.test(text || '')) {
+      await telegramCall(token, 'sendMessage', htmlMessage(chat.id, REPAIR_MESSAGES.start()));
       return 'start';
     }
     return 'ignored';
@@ -101,27 +82,26 @@ export async function handleAutoRepairUpdate(update: TelegramUpdate): Promise<st
   const request = parseRepairCallback(callback.data);
   if (!request) { await answer(token, callback.id, 'Bouton inconnu.'); return 'unknown'; }
 
-  const sentAt = callback.message?.date ?? 0;
-  if (Date.now() / 1000 - sentAt > APPROVAL_TTL_SECONDS) {
-    await answer(token, callback.id, 'Demande expirée (plus de 24 h) : rien n’est fait. Une nouvelle demande arrivera si la CI échoue encore.');
-    await closeRequest(token, callback, '⌛ Demande expirée : rien n’a été fait.');
+  const repo = githubRepo();
+  if (!repo) { await answer(token, callback.id, 'GitHub n’est pas configuré sur le site (AUTOREPAIR_GITHUB_TOKEN).'); return 'no-github'; }
+  const pr = await github<PullRequest>(repo, `/pulls/${request.pr}`);
+
+  if (Date.now() / 1000 - (callback.message?.date ?? 0) > APPROVAL_TTL_SECONDS) {
+    await answer(token, callback.id, 'Demande expirée (plus de 24 h) : rien n’est fait. Une nouvelle demande arrivera si le problème revient.');
+    await settle(token, callback, statusKeyboard('⌛ Demande expirée · rien n’a été fait', pr.html_url));
     return 'expired';
   }
 
-  const repo = githubRepo();
-  if (!repo) { await answer(token, callback.id, 'GitHub n’est pas configuré sur le site (AUTOREPAIR_GITHUB_TOKEN).'); return 'no-github'; }
-
-  const pr = await github<PullRequest>(repo, `/pulls/${request.pr}`);
   const labels = pr.labels.map((label) => label.name);
   if (!labels.includes(LABELS.base)) { await answer(token, callback.id, 'Cette PR n’est pas une réparation automatique.'); return 'not-repair'; }
   if (pr.state !== 'open') {
-    await answer(token, callback.id, pr.merged ? 'Déjà déployée.' : 'Cette PR est fermée.');
-    await closeRequest(token, callback, pr.merged ? '✅ Déjà fusionnée.' : '🚪 PR fermée entre-temps.');
+    await answer(token, callback.id, pr.merged ? 'Déjà fusionnée.' : 'Cette PR est fermée.');
+    await settle(token, callback, statusKeyboard(pr.merged ? '✅ Déjà fusionnée' : '🚪 PR fermée entre-temps', pr.html_url));
     return 'closed';
   }
   if (!pr.head.sha.startsWith(request.sha)) {
     await answer(token, callback.id, 'Le correctif a changé depuis cette demande : l’approbation ne s’applique pas. Regarde la nouvelle version sur GitHub.');
-    await closeRequest(token, callback, '⚠️ Le correctif a changé depuis : approbation non appliquée.');
+    await settle(token, callback, statusKeyboard('⚠️ Correctif modifié depuis · voir la PR', pr.html_url));
     return 'stale';
   }
   if (labels.includes(LABELS.approved) || labels.includes(LABELS.rejected)) {
@@ -130,7 +110,7 @@ export async function handleAutoRepairUpdate(update: TelegramUpdate): Promise<st
   }
 
   const who = callback.from.username ? `@${callback.from.username}` : (callback.from.first_name || String(callback.from.id));
-  const time = new Date().toLocaleString('fr-FR', { timeZone: 'Africa/Brazzaville', dateStyle: 'short', timeStyle: 'short' });
+  const time = formatWhen(Date.now());
   await github(repo, `/issues/${pr.number}/labels/${encodeURIComponent(LABELS.pending)}`, { method: 'DELETE' }).catch(() => undefined);
 
   if (request.action === 'no') {
@@ -138,14 +118,14 @@ export async function handleAutoRepairUpdate(update: TelegramUpdate): Promise<st
     await github(repo, `/issues/${pr.number}/comments`, { method: 'POST', body: { body: `❌ Refusée sur Telegram par ${who} (${time}).` } });
     await github(repo, `/pulls/${pr.number}`, { method: 'PATCH', body: { state: 'closed' } });
     await answer(token, callback.id, 'Refusée : la PR est fermée.');
-    await closeRequest(token, callback, `❌ Refusée par ${who} le ${time}. PR fermée.`);
+    await settle(token, callback, statusKeyboard(`❌ Refusée par ${who} · ${time}`, pr.html_url));
     return 'rejected';
   }
 
   await github(repo, `/issues/${pr.number}/labels`, { method: 'POST', body: { labels: [LABELS.approved] } });
   await github(repo, `/issues/${pr.number}/comments`, { method: 'POST', body: { body: `✅ Approuvée sur Telegram par ${who} (${time}) pour le commit ${pr.head.sha}. Le déploiement n’a lieu que si les vérifications passent sur ce commit.` } });
   await github(repo, '/actions/workflows/auto-repair-deploy.yml/dispatches', { method: 'POST', body: { ref: repo.base, inputs: { pr: String(pr.number), sha: pr.head.sha } } });
-  await answer(token, callback.id, 'Approuvée : vérifications puis déploiement.');
-  await closeRequest(token, callback, `✅ Approuvée par ${who} le ${time}. Vérifications en cours : déploiement seulement si tout passe.`);
+  await answer(token, callback.id, 'Approuvée : vérifications puis déploiement. Je te réponds sous ce message.');
+  await settle(token, callback, statusKeyboard(`⏳ Approuvée par ${who} · vérifications en cours`, pr.html_url));
   return 'approved';
 }

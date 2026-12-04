@@ -9,7 +9,9 @@
  */
 import { execFileSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
-import { REPAIR_MESSAGES, notifyAdmins } from '../../lib/auto-repair/telegram.ts';
+import {
+  REPAIR_MESSAGES, linkKeyboard, notifyAdmins, parseThread, statusKeyboard, updateThreadButtons,
+} from '../../lib/auto-repair/telegram.ts';
 
 const env = process.env;
 const REPO = env.GITHUB_REPOSITORY;
@@ -57,7 +59,24 @@ async function health() {
   }
 }
 
-/** Reads the outcomes of the workflow's steps (STEP_*), in order, and sends the matching message. */
+/** The repair's Telegram thread, remembered in a hidden comment of its pull request. */
+function repairThread() {
+  try {
+    const comments = JSON.parse(execFileSync('gh', ['api', `repos/${REPO}/issues/${pr}/comments?per_page=100`], { encoding: 'utf8' }));
+    for (const comment of comments) {
+      const thread = parseThread(comment.body || '');
+      if (thread) return thread;
+    }
+  } catch (error) {
+    console.warn(`Fil Telegram introuvable : ${error.message}`);
+  }
+  return null;
+}
+
+/**
+ * Reads the outcomes of the workflow's steps (STEP_*), in order, answers in the repair's thread
+ * and turns the first message's buttons into the final status.
+ */
 async function report() {
   const steps = [
     ['STEP_GATE', 'Autorisation'],
@@ -65,23 +84,30 @@ async function report() {
     ['STEP_TYPES', 'Vérification des types'],
     ['STEP_LINT', 'Lint'],
     ['STEP_TESTS', 'Tests'],
-    ['STEP_MERGE', 'Fusion dans main (conflit ou main a changé ?)'],
+    ['STEP_MERGE', 'Fusion dans main (conflit ou main a changé)'],
     ['STEP_BUILD', 'Build Vercel'],
     ['STEP_DEPLOY', 'Déploiement Vercel'],
   ];
+  const thread = repairThread();
+  const prUrl = `${env.GITHUB_SERVER_URL || 'https://github.com'}/${REPO}/pull/${pr}`;
   const deployed = env.STEP_DEPLOY === 'success';
+  const links = linkKeyboard([['🔍 PR', prUrl], ['⚙️ Déploiement', runUrl]]);
+
   if (deployed && env.STEP_HEALTH === 'success') {
-    await notifyAdmins(REPAIR_MESSAGES.deployed(Number(pr), env.DEPLOYMENT_URL || ''));
+    await notifyAdmins(REPAIR_MESSAGES.deployed(Number(pr), env.DEPLOYMENT_URL || ''), { thread, keyboard: linkKeyboard([['🌐 Site', env.AUTOREPAIR_SITE_URL || 'https://jchub.dev'], ['🔍 PR', prUrl]]) });
+    await updateThreadButtons(thread, statusKeyboard(`🚀 En production · PR #${pr}`, prUrl));
     return;
   }
   if (deployed) {
-    const rolledBack = env.STEP_ROLLBACK === 'success';
-    const reason = `${env.HEALTH_PROBLEMS || 'Le site ne répond pas correctement après le déploiement.'}${rolledBack ? '' : '\n\n⚠️ Le retour automatique a échoué : remets la version précédente à la main (vercel rollback).'}`;
-    await notifyAdmins(REPAIR_MESSAGES.rolledBack(Number(pr), reason));
+    const restored = env.STEP_ROLLBACK === 'success';
+    await notifyAdmins(REPAIR_MESSAGES.rolledBack(Number(pr), env.HEALTH_PROBLEMS || 'Le site ne répond pas correctement après le déploiement.', restored), { thread, keyboard: links });
+    await updateThreadButtons(thread, statusKeyboard(restored ? '↩️ Annulée · production restaurée' : '🆘 Production dégradée · à vérifier', prUrl));
     return;
   }
   const failed = steps.find(([name]) => env[name] === 'failure');
-  await notifyAdmins(REPAIR_MESSAGES.deployBlocked(Number(pr), failed ? `Étape en échec : ${failed[1]}.` : 'Le déploiement s’est arrêté avant la fin.', runUrl));
+  const step = failed ? failed[1] : 'arrêt avant la fin';
+  await notifyAdmins(REPAIR_MESSAGES.deployBlocked(Number(pr), step), { thread, keyboard: links });
+  await updateThreadButtons(thread, statusKeyboard(`🚫 Bloquée · ${step}`, runUrl));
 }
 
 const commands = { gate, health, report };
