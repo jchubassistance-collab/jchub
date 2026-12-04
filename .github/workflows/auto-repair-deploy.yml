@@ -26,6 +26,7 @@ permissions:
   contents: write
   pull-requests: write
   issues: write
+  actions: write
 
 jobs:
   deploy:
@@ -82,6 +83,9 @@ jobs:
           gh pr merge "$PR" --squash --match-head-commit "$SHA" --delete-branch
           git fetch -q origin main
           git checkout -q --detach origin/main
+          # A merge made with the workflow's token starts no workflow: the CI of main is asked for,
+          # so main shows the repair's result instead of the failure that started it.
+          gh workflow run ci.yml --ref main || echo "CI de main non relancée."
           npm ci
 
       - name: Déploiement en cours (pour un éventuel retour arrière)

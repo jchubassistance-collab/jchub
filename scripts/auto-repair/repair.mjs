@@ -305,6 +305,8 @@ async function main() {
     return;
   }
 
+  // `next typegen` (run by the type check) rewrites this generated file: it is not part of the repair.
+  try { sh('git', ['checkout', '-q', '--', 'next-env.d.ts']); } catch { /* Unchanged or absent. */ }
   const files = changedFiles();
   const before = sh('git', ['show', 'HEAD:package.json']);
   const decision = decideRoute(files, { databasePackages: changedDatabasePackages(before, readFileSync('package.json', 'utf8')) });
