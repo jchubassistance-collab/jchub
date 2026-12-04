@@ -1,0 +1,72 @@
+# Auto-repair: when the CI fails on main, scripts/auto-repair/repair.mjs reproduces the failure,
+# asks Gemini for a fix, checks it, then either opens a pull request deployed automatically
+# (small fix outside sensitive areas) or asks the admin on Telegram. The database is never repaired:
+# the admin is only told. Rules: lib/auto-repair/policy.ts. Deployment: auto-repair-deploy.yml.
+name: Auto-repair
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Identifiant de l'exécution de la CI en échec à réparer
+        required: true
+        type: string
+
+# One repair at a time: two failures in a row are looked at one after the other.
+concurrency:
+  group: auto-repair
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  actions: write
+
+jobs:
+  repair:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      FAILED_RUN_ID: ${{ github.event.workflow_run.id || inputs.run_id }}
+      AUTOREPAIR_TELEGRAM_BOT_TOKEN: ${{ secrets.AUTOREPAIR_TELEGRAM_BOT_TOKEN }}
+      AUTOREPAIR_TELEGRAM_ADMIN_IDS: ${{ secrets.AUTOREPAIR_TELEGRAM_ADMIN_IDS }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || 'main' }}
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Dépendances
+        id: install
+        run: npm ci
+
+      - name: Réparation
+        run: node --experimental-strip-types scripts/auto-repair/repair.mjs
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          AUTOREPAIR_MODEL: ${{ vars.AUTOREPAIR_MODEL }}
+          AUTOREPAIR_MAX_ATTEMPTS: ${{ vars.AUTOREPAIR_MAX_ATTEMPTS }}
+          AUTOREPAIR_DAILY_LIMIT: ${{ vars.AUTOREPAIR_DAILY_LIMIT }}
+
+      # npm ci itself failed (broken lock file, registry down): the script never ran, the admin is told here.
+      - name: Prévenir en cas d'échec de l'installation
+        if: failure() && steps.install.outcome == 'failure'
+        run: |
+          node --experimental-strip-types --input-type=module -e "
+            const { notifyAdmins, REPAIR_MESSAGES } = await import('./lib/auto-repair/telegram.ts');
+            await notifyAdmins(REPAIR_MESSAGES.failed('npm ci échoue : les dépendances ne s’installent pas.', 'Lock file cassé ou registre npm indisponible.', process.env.RUN_URL));
+          "
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
