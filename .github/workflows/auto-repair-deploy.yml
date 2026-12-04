@@ -1,0 +1,130 @@
+# Deployment of an auto-repair, started by the repair itself (route "auto") or by the admin's
+# approval on Telegram (app/api/auto-repair/telegram). Nothing reaches production unless every check
+# passes again on the exact commit approved: an approval never overrides a failing check.
+# After deploying, the site is watched for 3 minutes; if it degrades, production goes back to the
+# deployment it was on before. Needs the secrets VERCEL_TOKEN, VERCEL_ORG_ID and VERCEL_PROJECT_ID.
+name: Auto-repair — déploiement
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Numéro de la PR de réparation
+        required: true
+        type: string
+      sha:
+        description: Commit approuvé (complet)
+        required: true
+        type: string
+
+# Deployments go one after the other, never two at once, and none is cancelled half-way.
+concurrency:
+  group: auto-repair-deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      PR: ${{ inputs.pr }}
+      SHA: ${{ inputs.sha }}
+      AUTOREPAIR_TELEGRAM_BOT_TOKEN: ${{ secrets.AUTOREPAIR_TELEGRAM_BOT_TOKEN }}
+      AUTOREPAIR_TELEGRAM_ADMIN_IDS: ${{ secrets.AUTOREPAIR_TELEGRAM_ADMIN_IDS }}
+      AUTOREPAIR_SITE_URL: ${{ vars.AUTOREPAIR_SITE_URL || 'https://jchub.dev' }}
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+    steps:
+      # The workflow's own scripts come from main; the repair is checked out after the gate.
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Autorisation (PR ouverte, commit approuvé, pas refusée)
+        id: gate
+        run: node --experimental-strip-types scripts/auto-repair/deploy.mjs gate
+
+      - name: Récupérer le commit approuvé
+        run: git checkout -q --detach "$SHA"
+
+      - name: Dépendances
+        id: install
+        run: npm ci
+
+      - name: Types
+        id: types
+        run: npm run -s typecheck
+
+      - name: Lint
+        id: lint
+        run: npm run -s lint
+
+      - name: Tests
+        id: tests
+        run: npm test
+
+      - name: Fusion dans main
+        id: merge
+        run: |
+          gh pr merge "$PR" --squash --match-head-commit "$SHA" --delete-branch
+          git fetch -q origin main
+          git checkout -q --detach origin/main
+          npm ci
+
+      - name: Déploiement en cours (pour un éventuel retour arrière)
+        id: previous
+        run: |
+          id=$(npx -y vercel@latest inspect "${AUTOREPAIR_SITE_URL#https://}" --token "$VERCEL_TOKEN" 2>&1 | awk '$1 == "id" { print $2; exit }')
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+          echo "Production actuelle : ${id:-inconnue}"
+
+      - name: Build Vercel
+        id: build
+        run: |
+          npx -y vercel@latest pull --yes --environment=production --token "$VERCEL_TOKEN"
+          npx -y vercel@latest build --prod --token "$VERCEL_TOKEN"
+
+      - name: Déploiement Vercel
+        id: deploy
+        run: |
+          url=$(npx -y vercel@latest deploy --prebuilt --prod --token "$VERCEL_TOKEN")
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+      - name: Santé de la production (3 minutes)
+        id: health
+        run: node --experimental-strip-types scripts/auto-repair/deploy.mjs health
+
+      - name: Retour à la version précédente
+        id: rollback
+        if: failure() && steps.deploy.outcome == 'success' && steps.previous.outputs.id != ''
+        run: npx -y vercel@latest rollback "${{ steps.previous.outputs.id }}" --yes --token "$VERCEL_TOKEN"
+
+      - name: Prévenir sur Telegram
+        if: always()
+        run: node --experimental-strip-types scripts/auto-repair/deploy.mjs report
+        env:
+          STEP_GATE: ${{ steps.gate.outcome }}
+          STEP_INSTALL: ${{ steps.install.outcome }}
+          STEP_TYPES: ${{ steps.types.outcome }}
+          STEP_LINT: ${{ steps.lint.outcome }}
+          STEP_TESTS: ${{ steps.tests.outcome }}
+          STEP_MERGE: ${{ steps.merge.outcome }}
+          STEP_BUILD: ${{ steps.build.outcome }}
+          STEP_DEPLOY: ${{ steps.deploy.outcome }}
+          STEP_HEALTH: ${{ steps.health.outcome }}
+          STEP_ROLLBACK: ${{ steps.rollback.outcome }}
+          DEPLOYMENT_URL: ${{ steps.deploy.outputs.url }}
+          HEALTH_PROBLEMS: ${{ steps.health.outputs.problems }}
