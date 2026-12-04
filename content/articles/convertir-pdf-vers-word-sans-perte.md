@@ -22,9 +22,10 @@ author: JcHub
 image: >-
   https://jchub.dev/api/article-cover?title=Convertir%20un%20PDF%20en%20document%20Word%20modifiable%20%3A%20pr%C3%A9server%20la%20mise%20en%20page%20et%20les%20tableaux&category=PDF%20vers%20Word
 readTime: 5 min
-status: scheduled
+status: published
+publishedAt: '2026-12-04T09:11:01.680Z'
 scheduledFor: '2026-12-03T21:08:00.000Z'
-updatedAt: '2026-11-04T14:18:00.721Z'
+updatedAt: '2026-12-04T09:11:01.680Z'
 ---
 # Convertir un PDF en document Word modifiable : préserver la mise en page et les tableaux
 
