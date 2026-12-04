@@ -31,7 +31,10 @@ const BASE = env.AUTOREPAIR_BASE_BRANCH?.trim() || 'main';
 const ADMIN_HOST = env.AUTOREPAIR_ADMIN_HOST?.trim() || 'admin.jchub.dev';
 const MAX_ATTEMPTS = clampInt(env.AUTOREPAIR_MAX_ATTEMPTS, 3, 1, 5);
 const DAILY_LIMIT = clampInt(env.AUTOREPAIR_DAILY_LIMIT, 5, 1, 20);
-const MODELS = Array.from(new Set([env.AUTOREPAIR_MODEL, 'gemini-pro-latest', 'gemini-flash-latest'].map((model) => model?.trim()).filter(Boolean)));
+// Strongest first; the others take over when a model has no quota or stays overloaded.
+const MODELS = Array.from(new Set([env.AUTOREPAIR_MODEL, 'gemini-pro-latest', 'gemini-flash-latest', 'gemini-3.5-flash', 'gemini-flash-lite-latest'].map((model) => model?.trim()).filter(Boolean)));
+/** Waits before trying an overloaded model again (503, 500, rate limit), in seconds. */
+const RETRY_DELAYS = [15, 45];
 const CHECKS = [
   { name: 'Types', command: ['npm', 'run', '-s', 'typecheck'] },
   { name: 'Lint', command: ['npm', 'run', '-s', 'lint'] },
@@ -178,37 +181,59 @@ function prompt({ intro, evidence, files, previous }) {
   ].join('\n');
 }
 
+const sleep = (seconds) => new Promise((resolve) => { setTimeout(resolve, seconds * 1000); });
+
+/** A failed call worth retrying on the same model: overloaded or rate-limited, not out of quota. */
+function isTransient(status, message) {
+  if (status === 500 || status === 502 || status === 503 || status === 504) return true;
+  return status === 429 && !/quota|billing|plan/i.test(message);
+}
+
+async function callGemini(model, key, text) {
+  const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+    body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text }] }], generationConfig: { temperature: 0.1, responseMimeType: 'application/json' } }),
+    signal: AbortSignal.timeout(240_000),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const message = String(data?.error?.message || '');
+    const error = new Error(`${model} : ${response.status} ${clip(message, 200)}`);
+    error.transient = isTransient(response.status, message);
+    throw error;
+  }
+  const answer = (data.candidates?.[0]?.content?.parts ?? []).map((part) => part.text || '').join('');
+  return JSON.parse(answer.replace(/^```(?:json)?\s*|\s*```$/g, ''));
+}
+
 async function askGemini(text) {
   const key = env.GEMINI_API_KEY?.trim();
   if (!key) throw new Error('GEMINI_API_KEY manquant dans les secrets GitHub.');
   let lastError = null;
   for (const model of MODELS) {
-    try {
-      const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-        body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text }] }], generationConfig: { temperature: 0.1, responseMimeType: 'application/json' } }),
-        signal: AbortSignal.timeout(240_000),
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(`${model} : ${response.status} ${clip(String(data?.error?.message || ''), 200)}`);
-      const answer = (data.candidates?.[0]?.content?.parts ?? []).map((part) => part.text || '').join('');
-      const json = JSON.parse(answer.replace(/^```(?:json)?\s*|\s*```$/g, ''));
-      log(`Réponse de ${model}.`);
-      const cause = ['code', 'external', 'database', 'unknown'].includes(json.cause) ? json.cause : (json.database === true ? 'database' : 'code');
-      return {
-        diagnosis: clip(String(json.diagnosis || 'Cause non précisée.'), 800),
-        cause,
-        advice: clip(String(json.advice || ''), 600),
-        needFiles: Array.isArray(json.needFiles) ? json.needFiles.map(String).slice(0, 10) : [],
-        edits: cause === 'code' && Array.isArray(json.edits) ? json.edits.slice(0, 20) : [],
-      };
-    } catch (error) {
-      lastError = error;
-      log(`Modèle ${model} indisponible : ${error.message}`);
+    for (let retry = 0; retry <= RETRY_DELAYS.length; retry += 1) {
+      try {
+        const json = await callGemini(model, key, text);
+        log(`Réponse de ${model}.`);
+        const cause = ['code', 'external', 'database', 'unknown'].includes(json.cause) ? json.cause : (json.database === true ? 'database' : 'code');
+        return {
+          diagnosis: clip(String(json.diagnosis || 'Cause non précisée.'), 800),
+          cause,
+          advice: clip(String(json.advice || ''), 600),
+          needFiles: Array.isArray(json.needFiles) ? json.needFiles.map(String).slice(0, 10) : [],
+          edits: cause === 'code' && Array.isArray(json.edits) ? json.edits.slice(0, 20) : [],
+        };
+      } catch (error) {
+        lastError = error;
+        // Out of quota or unknown model: no use waiting, the next model takes over.
+        if (!error.transient || retry === RETRY_DELAYS.length) { log(`Modèle ${model} indisponible : ${error.message}`); break; }
+        log(`Modèle ${model} surchargé, nouvel essai dans ${RETRY_DELAYS[retry]} s : ${error.message}`);
+        await sleep(RETRY_DELAYS[retry]);
+      }
     }
   }
-  throw lastError ?? new Error('Aucun modèle disponible.');
+  throw new Error(`Aucun modèle Gemini disponible (${MODELS.join(', ')}). Dernière erreur : ${lastError?.message || 'inconnue'}`);
 }
 
 /**
