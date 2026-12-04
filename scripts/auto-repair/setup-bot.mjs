@@ -26,8 +26,11 @@ await call('setWebhook', {
   drop_pending_updates: true,
   max_connections: 5,
 });
-await call('setMyCommands', { commands: [{ command: 'start', description: 'Vérifier que le bot est actif' }] });
-await call('setMyDescription', { description: 'Bot privé de l’auto-repair JcHub : réparations à approuver, échecs et déploiements.' });
+await call('setMyCommands', { commands: [
+  { command: 'etat', description: 'Réparations en cours' },
+  { command: 'start', description: 'Ce que fait le bot' },
+] });
+await call('setMyDescription', { description: 'Bot privé de l’auto-repair JcHub : il surveille la CI et les erreurs serveur, te demande ton accord avant de déployer un correctif et te tient au courant de la suite.' });
 await call('setMyShortDescription', { short_description: 'Auto-repair JcHub (privé)' });
 const info = await call('getWebhookInfo', {});
 console.log(`Webhook : ${info.url}${info.last_error_message ? ` (dernière erreur : ${info.last_error_message})` : ''}`);

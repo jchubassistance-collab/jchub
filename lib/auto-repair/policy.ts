@@ -127,7 +127,11 @@ export function changedDatabasePackages(before: string, after: string): string[]
   return DATABASE_PACKAGES.filter((name) => old[name] !== next[name]);
 }
 
-export function decideRoute(files: ChangedFile[], options: { databasePackages?: string[] } = {}): RepairDecision {
+/**
+ * `forceApproval` names why the admin must approve whatever the size: a production incident is
+ * always approved by the admin, even when the fix is tiny.
+ */
+export function decideRoute(files: ChangedFile[], options: { databasePackages?: string[]; forceApproval?: string } = {}): RepairDecision {
   if (!files.length) return { route: 'forbidden', reasons: ['Aucune modification à appliquer.'] };
 
   const forbidden: string[] = [];
@@ -137,7 +141,7 @@ export function decideRoute(files: ChangedFile[], options: { databasePackages?: 
   for (const name of options.databasePackages ?? []) forbidden.push(`Le paquet ${name} (base de données) changerait de version.`);
   if (forbidden.length) return { route: 'forbidden', reasons: forbidden };
 
-  const reasons: string[] = [];
+  const reasons: string[] = options.forceApproval ? [options.forceApproval] : [];
   for (const file of files) {
     if (matchesAny(file.path, SENSITIVE_PATTERNS)) reasons.push(`${file.path} est dans une zone sensible.`);
     else if (file.usesDatabase) reasons.push(`${file.path} interroge la base de données.`);
