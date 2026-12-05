@@ -116,8 +116,16 @@ const incidentFields = (incident: IncidentFacts): Array<[string, string]> => [
   ['📊 Vue', `${incident.occurrences} fois${incident.firstAt ? ` · depuis le ${esc(formatWhen(incident.firstAt))}` : ''}${incident.status ? ` · HTTP ${incident.status}` : ''}`],
 ];
 
+/** What the daily SEO check found: one line per problem ("Description manquante · /blog/* · 12 pages"). */
+export type SeoFacts = { site: string; checked: number; problems: string[] };
+
+const seoFields = (seo: SeoFacts): Array<[string, string]> => [
+  ['🌐 Site', esc(seo.site.replace(/^https?:\/\//, ''))],
+  ['📊 Contrôle', `${seo.checked} pages lues comme Google les lit`],
+];
+
 export type RepairSummary = {
-  kind: 'ci' | 'incident';
+  kind: 'ci' | 'incident' | 'seo';
   diagnosis: string;
   files: ChangedFileSummary[];
   reasons: string[];
@@ -125,6 +133,7 @@ export type RepairSummary = {
   prUrl: string;
   runUrl?: string;
   incident?: IncidentFacts;
+  seo?: SeoFacts;
 };
 
 export type IncidentCause = 'external' | 'database' | 'unknown';
@@ -135,11 +144,26 @@ const CAUSES: Record<IncidentCause, { icon: string; title: string; subtitle: str
   unknown: { icon: '🔎', title: 'Erreur serveur · à examiner', subtitle: 'Je n’ai pas trouvé de correctif sûr.' },
 };
 
+const SEO_CAUSES: Record<IncidentCause, { icon: string; title: string; subtitle: string }> = {
+  external: { icon: '🌐', title: 'SEO · cause externe', subtitle: 'Hébergement, cache ou service tiers : pas de correctif de code à faire.' },
+  database: { icon: '🗄️', title: 'SEO · contenu de la base', subtitle: 'Le contenu vient de l’admin (Firestore) : je n’y touche pas, à toi de le corriger.' },
+  unknown: { icon: '🔎', title: 'SEO · à examiner', subtitle: 'Je n’ai pas trouvé de correctif sûr.' },
+};
+
 const SAFE_NOTE = 'Types, lint et tests passent. Même approuvé, rien ne part en production si une vérification échoue au déploiement.';
 
 /** The messages of the bot. Plain values are escaped here; nothing else builds Telegram HTML. */
 export const REPAIR_MESSAGES = {
-  approval: (repair: RepairSummary) => card(repair.kind === 'incident' && repair.incident
+  approval: (repair: RepairSummary) => card(repair.kind === 'seo' && repair.seo
+    ? {
+      icon: '🔎',
+      title: 'SEO · correctif prêt',
+      subtitle: `PR #${repair.pr} · ton accord est demandé`,
+      fields: seoFields(repair.seo),
+      sections: [['📉 Problèmes', bullets(repair.seo.problems)], ['🩺 Diagnostic', esc(clip(repair.diagnosis, 700))], ['🧩 Correctif', fileList(repair.files)], ['⚖️ Pourquoi ton accord', bullets(repair.reasons)]],
+      note: `${SAFE_NOTE} Après la mise en ligne, je recontrôle les pages concernées.`,
+    }
+    : repair.kind === 'incident' && repair.incident
     ? {
       icon: '🔥',
       title: `Erreur serveur · correctif prêt`,
@@ -197,11 +221,28 @@ export const REPAIR_MESSAGES = {
     subtitle: `La PR #${pr} n’a pas suffi : je ne retente pas seul.`,
     fields: incidentFields(incident),
   }),
+  seoDiagnosis: (cause: IncidentCause, seo: SeoFacts, diagnosis: string, advice: string) => card({
+    ...SEO_CAUSES[cause],
+    fields: seoFields(seo),
+    sections: [['📉 Problèmes', bullets(seo.problems)], ['🩺 Diagnostic', esc(clip(diagnosis, 700))], ['💡 Piste', esc(clip(advice, 600))]],
+    note: 'Rien n’a été modifié ni déployé. Je ne te le redemande pas tant que les problèmes restent les mêmes.',
+  }),
+  seoRecurrence: (seo: SeoFacts, pr: number) => card({
+    icon: '🔁',
+    title: 'SEO · problème revenu après réparation',
+    subtitle: `La PR #${pr} n’a pas suffi : je ne retente pas seul.`,
+    fields: seoFields(seo),
+    sections: [['📉 Problèmes', bullets(seo.problems)]],
+  }),
   // Replies in the thread of a repair.
-  deployed: (pr: number, deploymentUrl: string) => card({
+  /** `seo`: result of the check made again after an SEO repair ("resolved" or "remaining:<lines>"). */
+  deployed: (pr: number, deploymentUrl: string, seo = '') => card({
     icon: '🚀',
     title: 'En production',
     subtitle: `La PR #${pr} est en ligne et le site répond normalement.`,
+    sections: [['🔎 Contrôle SEO après la mise en ligne', !seo ? '' : seo === 'resolved'
+      ? '✅ Les problèmes réparés ont disparu.'
+      : `⚠️ Encore présent :\n${bullets(seo.replace(/^remaining:/, '').split(' ; ').filter(Boolean))}`]],
     note: deploymentUrl ? `Déploiement : ${deploymentUrl}` : undefined,
   }),
   deployBlocked: (pr: number, step: string) => card({
@@ -230,7 +271,7 @@ export const REPAIR_MESSAGES = {
   start: () => card({
     icon: '🛠️',
     title: 'Auto-repair JcHub · actif',
-    subtitle: 'Je surveille la CI de main et les erreurs serveur de la production.',
+    subtitle: 'Je surveille la CI de main, les erreurs serveur et le SEO technique de la production (chaque matin).',
     sections: [['Ce que tu recevras ici', bullets([
       'Les correctifs qui demandent ton accord, avec Approuver / Refuser',
       'Les diagnostics quand la cause n’est pas dans le code',

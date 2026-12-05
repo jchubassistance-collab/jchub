@@ -31,6 +31,7 @@ async function gate() {
   if (labels.includes('auto-repair/rejected')) fail(`La PR #${pr} a été refusée.`);
   if (data.headRefOid !== sha) fail(`La PR #${pr} a changé depuis l’approbation (${sha.slice(0, 7)} → ${data.headRefOid.slice(0, 7)}) : l’approbation ne couvre pas ce nouveau commit.`);
   if (!labels.includes('auto-repair/auto') && !labels.includes('auto-repair/approved')) fail(`La PR #${pr} attend encore l’approbation de l’admin.`);
+  if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `labels=${labels.join(',')}\n`);
   console.log(`PR #${pr} autorisée sur ${sha.slice(0, 7)} (${labels.join(', ')}).`);
 }
 
@@ -94,7 +95,7 @@ async function report() {
   const links = linkKeyboard([['🔍 PR', prUrl], ['⚙️ Déploiement', runUrl]]);
 
   if (deployed && env.STEP_HEALTH === 'success') {
-    await notifyAdmins(REPAIR_MESSAGES.deployed(Number(pr), env.DEPLOYMENT_URL || ''), { thread, keyboard: linkKeyboard([['🌐 Site', env.AUTOREPAIR_SITE_URL || 'https://jchub.dev'], ['🔍 PR', prUrl]]) });
+    await notifyAdmins(REPAIR_MESSAGES.deployed(Number(pr), env.DEPLOYMENT_URL || '', env.SEO_RESULT || ''), { thread, keyboard: linkKeyboard([['🌐 Site', env.AUTOREPAIR_SITE_URL || 'https://jchub.dev'], ['🔍 PR', prUrl]]) });
     await updateThreadButtons(thread, statusKeyboard(`🚀 En production · PR #${pr}`, prUrl));
     return;
   }

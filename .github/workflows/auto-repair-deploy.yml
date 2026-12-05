@@ -111,6 +111,14 @@ jobs:
         id: health
         run: node --experimental-strip-types scripts/auto-repair/deploy.mjs health
 
+      # An SEO repair: the pages it was about are read again. A problem still there is reported,
+      # not rolled back: the site works, the repair was just not enough.
+      - name: Contrôle SEO des pages réparées
+        id: seo
+        if: success() && contains(steps.gate.outputs.labels, 'auto-repair/seo')
+        continue-on-error: true
+        run: node --experimental-strip-types scripts/auto-repair/seo-scan.mjs verify
+
       - name: Retour à la version précédente
         id: rollback
         if: failure() && steps.deploy.outcome == 'success' && steps.previous.outputs.id != ''
@@ -132,3 +140,4 @@ jobs:
           STEP_ROLLBACK: ${{ steps.rollback.outcome }}
           DEPLOYMENT_URL: ${{ steps.deploy.outputs.url }}
           HEALTH_PROBLEMS: ${{ steps.health.outputs.problems }}
+          SEO_RESULT: ${{ steps.seo.outputs.seo }}

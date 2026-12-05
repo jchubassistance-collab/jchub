@@ -1,0 +1,76 @@
+# Daily technical SEO check of the production site (scripts/auto-repair/seo-scan.mjs, rules in
+# lib/auto-repair/seo.ts): robots.txt, sitemap.xml and every page of the sitemap, read as a search
+# engine reads them. Errors start a repair (scripts/auto-repair/repair.mjs), always approved by the
+# admin on Telegram; after deployment the pages are checked again. Content written in the admin
+# (Firestore) is never changed: the admin is told instead.
+name: Auto-repair — SEO
+
+on:
+  schedule:
+    # 5:30 UTC = 6:30 in Brazzaville.
+    - cron: '30 5 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: auto-repair-seo
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  actions: write
+
+jobs:
+  seo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      AUTOREPAIR_SITE_URL: ${{ vars.AUTOREPAIR_SITE_URL || 'https://jchub.dev' }}
+      AUTOREPAIR_SEO_MAX_PAGES: ${{ vars.AUTOREPAIR_SEO_MAX_PAGES }}
+      AUTOREPAIR_TELEGRAM_BOT_TOKEN: ${{ secrets.AUTOREPAIR_TELEGRAM_BOT_TOKEN }}
+      AUTOREPAIR_TELEGRAM_ADMIN_IDS: ${{ secrets.AUTOREPAIR_TELEGRAM_ADMIN_IDS }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      # Needs no dependency: only the dependencies of a repair are installed, when there is one.
+      - name: Contrôle SEO de la production
+        id: scan
+        run: node --experimental-strip-types scripts/auto-repair/seo-scan.mjs scan
+        env:
+          # Outside the checkout: a repair commits every file it leaves in the working tree.
+          SEO_REPORT: ${{ runner.temp }}/seo-report.json
+
+      - name: Dépendances
+        id: install
+        if: steps.scan.outputs.errors != '0'
+        run: npm ci
+
+      - name: Réparation
+        if: steps.scan.outputs.errors != '0'
+        run: node --experimental-strip-types scripts/auto-repair/repair.mjs
+        env:
+          SEO_REPORT: ${{ runner.temp }}/seo-report.json
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          AUTOREPAIR_MODEL: ${{ vars.AUTOREPAIR_MODEL }}
+          AUTOREPAIR_MAX_ATTEMPTS: ${{ vars.AUTOREPAIR_MAX_ATTEMPTS }}
+          AUTOREPAIR_DAILY_LIMIT: ${{ vars.AUTOREPAIR_DAILY_LIMIT }}
+
+      - name: Prévenir en cas d'échec de l'installation
+        if: failure() && steps.install.outcome == 'failure'
+        run: |
+          node --experimental-strip-types --input-type=module -e "
+            const { notifyAdmins, REPAIR_MESSAGES, linkKeyboard } = await import('./lib/auto-repair/telegram.ts');
+            await notifyAdmins(REPAIR_MESSAGES.failed('npm ci échoue : les dépendances ne s’installent pas.', 'Lock file cassé ou registre npm indisponible.'), { keyboard: linkKeyboard([['⚙️ Contrôle SEO', process.env.RUN_URL]]) });
+          "
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
