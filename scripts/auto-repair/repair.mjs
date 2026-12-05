@@ -1,7 +1,8 @@
 /**
  * Auto-repair, run by .github/workflows/auto-repair.yml, for two kinds of incidents:
  *   - FAILED_RUN_ID: the CI failed on main. The failure is reproduced, then repaired;
- *   - INCIDENT: a production server error sent by the site (lib/auto-repair/dispatch.ts).
+ *   - INCIDENT: a production server error sent by the site (lib/auto-repair/dispatch.ts);
+ *   - SEO_REPORT: errors of the daily technical SEO check (scripts/auto-repair/seo-scan.mjs).
  * Gemini proposes the smallest fix, it is applied and checked (types, lint, tests), a few attempts.
  * lib/auto-repair/policy.ts then routes the result: database → the admin is only told; a production
  * incident → always the admin's approval on Telegram; a small CI fix outside sensitive areas →
@@ -20,6 +21,7 @@ import {
   matchesAny, normalizePath, usesDatabase,
 } from '../../lib/auto-repair/policy.ts';
 import { decodeIncident, importedModules, routeFileMatcher } from '../../lib/auto-repair/incident.ts';
+import { SITE_CODES, problemLines } from '../../lib/auto-repair/seo.ts';
 import {
   REPAIR_MESSAGES, approvalKeyboard, linkKeyboard, notifyAdmins, threadComment,
 } from '../../lib/auto-repair/telegram.ts';
@@ -40,7 +42,7 @@ const CHECKS = [
   { name: 'Lint', command: ['npm', 'run', '-s', 'lint'] },
   { name: 'Tests', command: ['npm', 'test'] },
 ];
-const LABELS = { base: 'auto-repair', auto: 'auto-repair/auto', pending: 'auto-repair/pending', approved: 'auto-repair/approved', rejected: 'auto-repair/rejected', incident: 'auto-repair/incident' };
+const LABELS = { base: 'auto-repair', auto: 'auto-repair/auto', pending: 'auto-repair/pending', approved: 'auto-repair/approved', rejected: 'auto-repair/rejected', incident: 'auto-repair/incident', seo: 'auto-repair/seo' };
 const MAX_FILE_CHARS = 60_000;
 const MAX_CONTEXT_CHARS = 300_000;
 const OWN_RUN_URL = env.GITHUB_RUN_ID ? `${SERVER}/${REPO}/actions/runs/${env.GITHUB_RUN_ID}` : '';
@@ -287,7 +289,7 @@ async function attemptRepair({ intro, evidence, paths }) {
 // GitHub
 
 function ensureLabels() {
-  const colors = { [LABELS.base]: '5319e7', [LABELS.auto]: '0e8a16', [LABELS.pending]: 'fbca04', [LABELS.approved]: '1d76db', [LABELS.rejected]: 'b60205', [LABELS.incident]: 'd93f0b' };
+  const colors = { [LABELS.base]: '5319e7', [LABELS.auto]: '0e8a16', [LABELS.pending]: 'fbca04', [LABELS.approved]: '1d76db', [LABELS.rejected]: 'b60205', [LABELS.incident]: 'd93f0b', [LABELS.seo]: '0052cc' };
   for (const [name, color] of Object.entries(colors)) {
     try { gh(['label', 'create', name, '--color', color, '--force', '--description', 'Réparation automatique']); } catch { /* Already there: fine. */ }
   }
@@ -325,20 +327,28 @@ function changedFiles() {
  * Commits the checked repair on its own branch, opens its pull request, then either starts the
  * deployment (route "auto") or asks the admin; the Telegram messages become the repair's thread.
  */
-async function publish({ kind, branch, diagnosis, decision, files, origin, incident }) {
+const KIND_TITLES = { ci: 'CI en échec', incident: 'Erreur serveur en production', seo: 'Contrôle SEO technique de la production' };
+const KIND_HEADINGS = { ci: '🛠️ Réparation automatique de la CI', incident: '🔥 Réparation d’une erreur serveur', seo: '🔎 Réparation SEO technique' };
+
+async function publish({ kind, branch, diagnosis, decision, files, origin, incident, seo }) {
   const title = `auto-repair: ${clip(diagnosis.replace(/\s+/g, ' '), 90)}`;
   sh('git', ['switch', '-q', '-c', branch]);
   sh('git', ['-c', 'user.name=jchub-auto-repair[bot]', '-c', 'user.email=41898282+github-actions[bot]@users.noreply.github.com',
     'commit', '-q', '-m', title,
-    '-m', `${kind === 'incident' ? 'Erreur serveur en production' : 'CI en échec'} : ${origin}\nCircuit : ${decision.route === 'auto' ? 'automatique' : 'approbation'}\n${decision.reasons.map((reason) => `- ${reason}`).join('\n')}`]);
+    '-m', `${KIND_TITLES[kind]} : ${origin}\nCircuit : ${decision.route === 'auto' ? 'automatique' : 'approbation'}\n${decision.reasons.map((reason) => `- ${reason}`).join('\n')}`]);
   sh('git', ['push', '-q', 'origin', `HEAD:refs/heads/${branch}`]);
 
   const body = [
-    `## ${kind === 'incident' ? '🔥 Réparation d’une erreur serveur' : '🛠️ Réparation automatique de la CI'}`,
+    `## ${KIND_HEADINGS[kind]}`,
     '',
     ...(incident ? [
       `**Erreur** : \`${incident.name}: ${clip(incident.message, 200)}\``,
       `**Route** : \`${incident.route || incident.path}\` · vue ${incident.occurrences} fois`,
+      '',
+    ] : []),
+    ...(seo ? [
+      `**Problèmes** (${seo.facts.checked} pages contrôlées) :`,
+      ...seo.facts.problems.map((line) => `- ${line}`),
       '',
     ] : []),
     `**Diagnostic** : ${diagnosis}`,
@@ -351,8 +361,10 @@ async function publish({ kind, branch, diagnosis, decision, files, origin, incid
     'Types, lint et tests passent sur ce commit. Le déploiement les relance avant de fusionner : s’ils échouent, rien n’est mis en production, même avec une approbation.',
     '',
     `Origine : ${origin}`,
+    // Read again by seo-scan.mjs verify once deployed: the same problems on the same pages must be gone.
+    ...(seo ? ['', `<!-- auto-repair:seo ${JSON.stringify({ signature: seo.signature, urls: seo.urls })} -->`] : []),
   ].join('\n');
-  const labels = [LABELS.base, decision.route === 'auto' ? LABELS.auto : LABELS.pending, ...(kind === 'incident' ? [LABELS.incident] : [])];
+  const labels = [LABELS.base, decision.route === 'auto' ? LABELS.auto : LABELS.pending, ...(kind === 'incident' ? [LABELS.incident] : []), ...(kind === 'seo' ? [LABELS.seo] : [])];
   gh(['pr', 'create', '--base', BASE, '--head', branch, '--title', title, '--body', body, ...labels.flatMap((label) => ['--label', label])]);
   const pr = JSON.parse(gh(['pr', 'view', branch, '--json', 'number,url,headRefOid']));
   output('pr', pr.number);
@@ -362,7 +374,7 @@ async function publish({ kind, branch, diagnosis, decision, files, origin, incid
 
   const repair = {
     kind, diagnosis, reasons: decision.reasons, pr: pr.number, prUrl: pr.url, runUrl: kind === 'ci' ? origin : undefined,
-    files: files.map(({ path, additions, deletions }) => ({ path, additions, deletions })), incident: incident ? incidentFacts(incident) : undefined,
+    files: files.map(({ path, additions, deletions }) => ({ path, additions, deletions })), incident: incident ? incidentFacts(incident) : undefined, seo: seo?.facts,
   };
   let sent;
   if (decision.route === 'auto') {
@@ -454,15 +466,20 @@ function incidentFacts(incident) {
 
 /** Source files behind the error: the route's files, those named in the stack, and what they import. */
 function incidentPaths(incident) {
+  return filesForRoutes([incident.route, incident.path], filesInLog(incident.stack).filter((file) => existsSync(file)));
+}
+
+/** The files of these routes (page or route handler first, then layouts), the extra files, and what they import. */
+function filesForRoutes(routes, extra = [], max = 14) {
   const appFiles = sh('git', ['ls-files', 'app']).split('\n').filter(Boolean);
   const routeFiles = [];
-  for (const route of [incident.route, incident.path]) {
+  for (const route of routes) {
     const matcher = route ? routeFileMatcher(route) : null;
     if (!matcher) continue;
     // The deepest folder first (its page or route handler), then the layouts around it.
     routeFiles.push(...appFiles.filter((file) => matcher.test(file)).sort((a, b) => Number(/\/(page|route)\./.test(b)) - Number(/\/(page|route)\./.test(a))));
   }
-  const direct = Array.from(new Set([...routeFiles.slice(0, 6), ...filesInLog(incident.stack).filter((file) => existsSync(file))]));
+  const direct = Array.from(new Set([...routeFiles.slice(0, 6), ...extra.filter((file) => existsSync(file))]));
   const dependencies = [];
   for (const file of direct) {
     if (!existsSync(file)) continue;
@@ -471,7 +488,7 @@ function incidentPaths(incident) {
       if (resolved && !resolved.startsWith('lib/auto-repair/') && !/^(components\/ui|i18n)\//.test(resolved)) dependencies.push(resolved);
     }
   }
-  return Array.from(new Set([...direct, ...dependencies])).slice(0, 14);
+  return Array.from(new Set([...direct, ...dependencies])).slice(0, max);
 }
 
 async function repairIncident(incident) {
@@ -529,20 +546,124 @@ async function repairIncident(incident) {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Technical SEO problems in production
+
+/**
+ * A notice that needs no pull request (diagnosis, failure) is kept as an issue: the same problems
+ * are told again at most once a week, not every morning.
+ */
+function seoNoticeSent(fingerprint) {
+  try {
+    const since = new Date(Date.now() - 7 * 24 * 3600_000).toISOString().slice(0, 10);
+    const found = JSON.parse(gh(['issue', 'list', '--state', 'all', '--label', LABELS.seo, '--search', `"seo-${fingerprint}" in:body created:>=${since}`, '--json', 'number']));
+    return found.length > 0;
+  } catch { return false; }
+}
+function recordSeoNotice(fingerprint, title, body) {
+  try { gh(['issue', 'create', '--title', title, '--label', LABELS.base, '--label', LABELS.seo, '--body', `${body}\n\nEmpreinte : seo-${fingerprint} (le même problème n’est pas re-signalé avant 7 jours ; ferme ce ticket une fois traité).`]); } catch (error) { log(`Suivi SEO non enregistré : ${error.message}`); }
+}
+
+/** The files behind the problems: robots and sitemap for site-wide ones, the page templates otherwise. */
+function seoPaths(report) {
+  const siteWide = report.problems.some((problem) => SITE_CODES.includes(problem.code));
+  const routes = [];
+  const extra = [];
+  for (const problem of report.problems) {
+    if (SITE_CODES.includes(problem.code)) continue;
+    const url = problem.examples[0]?.url;
+    if (!url) continue;
+    const path = new URL(url).pathname;
+    routes.push(path);
+    // An article written in content/articles: its file name is its French slug.
+    const slug = path.match(/^\/(?:fr|en)\/blog\/([^/]+)$/)?.[1];
+    if (slug && existsSync(`content/articles/${slug}.md`)) extra.push(`content/articles/${slug}.md`);
+  }
+  const shared = ['app/[locale]/layout.tsx', 'lib/seo.ts', 'lib/site-url.ts'];
+  const site = siteWide ? ['app/robots.ts', 'app/sitemap.ts'] : [];
+  return Array.from(new Set([...site, ...filesForRoutes(routes.slice(0, 4), [...extra, ...shared], 16)])).slice(0, 18);
+}
+
+async function repairSeo(report) {
+  const errors = report.problems;
+  if (!errors.length || report.outage) { summary(report.outage ? 'Panne plutôt que SEO : pas de réparation SEO.' : 'Aucune erreur SEO.'); return; }
+  const fingerprint = createHash('sha256').update(report.signature).digest('hex').slice(0, 10);
+  const branch = `auto-repair/seo-${fingerprint}`;
+  const facts = { site: report.site, checked: report.checked, problems: problemLines(errors) };
+  const runKeyboard = linkKeyboard([['⚙️ Contrôle SEO', OWN_RUN_URL]]);
+  ensureLabels();
+
+  const existing = existingRepair(branch);
+  if (existing) {
+    if (existing.state === 'MERGED' && !seoNoticeSent(fingerprint)) {
+      await tell(REPAIR_MESSAGES.seoRecurrence(facts, existing.number), { keyboard: linkKeyboard([['🔍 PR', existing.url], ['⚙️ Contrôle SEO', OWN_RUN_URL]]) });
+      recordSeoNotice(fingerprint, `🔁 SEO revenu après la PR #${existing.number}`, facts.problems.map((line) => `- ${line}`).join('\n'));
+    }
+    summary(`Ces problèmes SEO (${fingerprint}) ont déjà une réparation : ${existing.url} (${existing.state}).`);
+    return;
+  }
+  if (seoNoticeSent(fingerprint)) { summary(`Ces problèmes SEO (${fingerprint}) ont déjà été signalés cette semaine.`); return; }
+  if (dailyLimitReached()) { await tell(REPAIR_MESSAGES.limitReached(DAILY_LIMIT), { keyboard: runKeyboard }); summary('Limite quotidienne atteinte.'); return; }
+
+  const baseline = runChecks();
+  if (baseline.length) { summary(`${BASE} ne passe pas ses vérifications : la réparation de la CI passe d’abord.`); return; }
+
+  const result = await attemptRepair({
+    intro: [
+      'Le contrôle SEO technique quotidien a lu les pages de la production comme Google les lit et a trouvé les erreurs ci-dessous.',
+      'Corrige leur cause dans le code (métadonnées generateMetadata/metadata, sitemap, robots, données structurées, redirections) avec le plus petit changement possible, pour toutes les pages du même type.',
+      'Les articles « live », les outils et les ressources viennent de Firestore (fichiers lib/*-store.ts, lecture seule) : un repli raisonnable dans le code est permis (ex. la description reprend l’extrait), mais si seul le contenu saisi dans l’admin peut corriger le problème, réponds "cause": "database".',
+      'Ne mets pas noindex, ne retire pas de page du sitemap et ne change pas d’adresse pour faire disparaître une erreur : corrige la page.',
+    ].join('\n'),
+    evidence: [
+      `## Erreurs SEO (${report.checked} pages contrôlées sur ${report.site})`,
+      ...errors.map((problem) => [
+        `### ${problem.label} · pages ${problem.template} · ${problem.count} page(s)`,
+        ...problem.examples.map((item) => `- ${item.url} : ${item.detail}`),
+      ].join('\n')),
+    ].join('\n\n'),
+    paths: seoPaths(report),
+  });
+
+  if (result.outcome === 'database' || result.outcome === 'not-code' || result.outcome === 'failed') {
+    const cause = result.outcome === 'database' ? 'database' : result.cause === 'external' ? 'external' : 'unknown';
+    const advice = result.outcome === 'failed'
+      ? `Après ${MAX_ATTEMPTS} tentatives, aucun correctif ne passe les vérifications. ${clip(result.problem, 300)}`
+      : result.advice || result.problem || 'À examiner à partir du contrôle SEO.';
+    await tell(REPAIR_MESSAGES.seoDiagnosis(cause, facts, result.diagnosis, advice), { keyboard: runKeyboard });
+    recordSeoNotice(fingerprint, `🔎 SEO à examiner : ${clip(facts.problems[0], 80)}`, [`**Diagnostic** : ${result.diagnosis}`, '', `**Piste** : ${advice}`, '', ...facts.problems.map((line) => `- ${line}`), '', `Contrôle : ${OWN_RUN_URL}`].join('\n'));
+    summary(`Diagnostic seulement (${cause}) : ${result.diagnosis}`);
+    return;
+  }
+
+  const files = changedFiles();
+  const decision = decideRoute(files, {
+    databasePackages: changedDatabasePackages(sh('git', ['show', 'HEAD:package.json']), readFileSync('package.json', 'utf8')),
+    forceApproval: 'Correctif SEO en production : ton accord est toujours demandé.',
+  });
+  output('route', decision.route);
+  if (decision.route === 'forbidden') { resetTree(); await tell(REPAIR_MESSAGES.seoDiagnosis('database', facts, result.diagnosis, decision.reasons.join(' ')), { keyboard: runKeyboard }); return; }
+  const urls = Array.from(new Set(report.errors.map((item) => item.url))).slice(0, 25);
+  await publish({ kind: 'seo', branch, diagnosis: result.diagnosis, decision, files, origin: OWN_RUN_URL, seo: { facts, signature: report.signature, urls } });
+}
+
+// ---------------------------------------------------------------------------------------------
 
 async function main() {
   if (!REPO) throw new Error('GITHUB_REPOSITORY est requis.');
   output('route', 'none');
   const runId = env.FAILED_RUN_ID?.trim();
   const rawIncident = env.INCIDENT?.trim();
-  if (rawIncident) {
+  const seoReport = env.SEO_REPORT?.trim();
+  if (seoReport) {
+    await repairSeo(JSON.parse(readFileSync(seoReport, 'utf8')));
+  } else if (rawIncident) {
     const incident = decodeIncident(rawIncident);
     if (!incident) throw new Error('Incident illisible (entrée "incident" du workflow).');
     await repairIncident(incident);
   } else if (/^\d+$/.test(runId || '')) {
     await repairCi(runId);
   } else {
-    throw new Error('Rien à réparer : il faut FAILED_RUN_ID (CI) ou INCIDENT (erreur serveur).');
+    throw new Error('Rien à réparer : il faut FAILED_RUN_ID (CI), INCIDENT (erreur serveur) ou SEO_REPORT (contrôle SEO).');
   }
 }
 
