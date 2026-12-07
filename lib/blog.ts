@@ -7,6 +7,7 @@ import { parseArticleFiles } from '@/lib/article-files';
 import { categoryLabel } from '@/lib/categories';
 import { getLiveArticles } from '@/lib/live-articles';
 import { readPhoto } from '@/lib/photos';
+import { getPublicBaseUrl } from '@/lib/site-url';
 import { tools } from '@/lib/tools';
 import type { Locale } from '@/i18n/routing';
 
@@ -99,15 +100,15 @@ function englishCoverLabel(label: string): string {
  * Cover of the article in `locale`. Generated covers are drawn again with the English
  * title; static covers have an English copy under /blog/en/.
  */
-export function articleImage(image: string, title: string, locale: Locale): string {
+export function articleImage(image: string, title: string, locale: Locale, destinationUrl?: string): string {
   if (image.includes('/api/article-cover')) {
     try {
       const url = new URL(image, 'https://jchub.dev');
       // Generated covers are drawn by this site, whatever host was saved with the article;
       // they are signed again here, so a saved address without signature still shows its text.
       const saved = url.searchParams;
-      if (locale === 'fr') return articleCoverPath({ title: saved.get('title'), category: saved.get('category'), photo: saved.get('photo') });
-      return articleCoverPath({ title, category: englishCoverLabel(saved.get('category') || 'JcHub'), lang: 'en' });
+      if (locale === 'fr') return articleCoverPath({ title: saved.get('title'), category: saved.get('category'), photo: saved.get('photo'), destinationUrl });
+      return articleCoverPath({ title, category: englishCoverLabel(saved.get('category') || 'JcHub'), destinationUrl, lang: 'en' });
     } catch {
       return image;
     }
@@ -131,7 +132,8 @@ function toArticle(data: Record<string, unknown>, locale: Locale): BlogArticle {
   const slugs = { fr: frenchSlug, en: translation?.slug || frenchSlug };
   // With a photo, the cover is drawn in the visitor's language over it; otherwise the saved image is used.
   const photo = readPhoto(data.photo);
-  const photoCover = photo && articleCoverPath({ title, category, photo: photo.url, lang: locale === 'en' ? 'en' : null });
+  const destinationUrl = `${getPublicBaseUrl()}/${locale}/blog/${encodeURIComponent(slugs[locale])}`;
+  const photoCover = photo && articleCoverPath({ title, category, photo: photo.url, destinationUrl, lang: locale === 'en' ? 'en' : null });
   return {
     id,
     slug: slugs[locale],
@@ -142,7 +144,7 @@ function toArticle(data: Record<string, unknown>, locale: Locale): BlogArticle {
     category,
     categoryKey,
     author: String(data.author || 'JcHub'),
-    image: photoCover || articleImage(String(data.image || '/blog/default.svg'), title, locale),
+    image: photoCover || articleImage(String(data.image || '/blog/default.svg'), title, locale, destinationUrl),
     imageCredit: photo && { name: photo.author, url: photo.authorUrl },
     content: english?.content ?? String(data.content || ''),
     status,

@@ -159,5 +159,6 @@ export function kitCardInput(kit: CmKit): SocialCardInput {
     badge: kit.category,
     footer: kit.kind === 'tool' ? ['Outil gratuit', 'jchub.dev/outils'] : [kit.readTime ? `Lecture ${kit.readTime}` : 'À lire sur JcHub', 'jchub.dev/blog'],
     photo: kit.photo?.url ?? null,
+    destinationUrl: kit.url,
   };
 }

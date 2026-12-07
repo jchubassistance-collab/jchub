@@ -15,7 +15,7 @@ const CACHE_HEADERS = {
 };
 
 /** Raise it when the card template changes, so the stored covers are drawn again. */
-const COVER_VERSION = 'v1';
+const COVER_VERSION = 'v2';
 
 /**
  * Drawing a card costs ~0.7 s of CPU, and the CDN cache is per region and emptied by every
@@ -83,6 +83,7 @@ export const GET = withReport(async function GET(request: NextRequest) {
     badge: cover.category || 'JcHub',
     footer: [english ? 'Free guides and tools' : 'Guides et outils gratuits', 'jchub.dev'],
     photo: isUnsplashImage(photo) ? photo : null,
+    destinationUrl: cover.destinationUrl || 'https://jchub.dev',
   }, 'landscape', 82);
 
   if (storeEnabled()) {

@@ -61,7 +61,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       // Without an image of its own, the article shows the card drawn with its title, as from the writing space.
       if (publishing && !snapshot.data()?.image) {
         const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || 'https://jchub.dev').replace(/\/$/, '');
-        update.image = `${siteUrl}${articleCoverPath({ title: String(update.title ?? snapshot.data()?.title ?? ''), category: String(update.category ?? snapshot.data()?.category ?? '') })}`;
+        const slug = String(update.slug ?? snapshot.data()?.slug ?? id);
+        update.image = `${siteUrl}${articleCoverPath({ title: String(update.title ?? snapshot.data()?.title ?? ''), category: String(update.category ?? snapshot.data()?.category ?? ''), destinationUrl: `${siteUrl}/fr/blog/${encodeURIComponent(slug)}` })}`;
       }
     }
     await reference.update(update);

@@ -109,7 +109,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
         return NextResponse.json({ error: `${wasPublished ? 'Un article publié doit rester complet' : 'L’article n’est pas encore prêt'}. Il manque : ${missing.join(' ; ')}.`, missing }, { status: 400 });
       }
       const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || 'https://jchub.dev').replace(/\/$/, '');
-      update.image = `${siteUrl}${articleCoverPath({ title, category: String(next.category || '') })}`;
+      update.image = `${siteUrl}${articleCoverPath({ title, category: String(next.category || ''), destinationUrl: `${siteUrl}/fr/blog/${encodeURIComponent(slug)}` })}`;
     }
     if (publishing) {
       if (await slugTaken(slug, id)) return NextResponse.json({ error: 'Cette adresse est déjà utilisée par un autre article : modifiez-la avant de publier.' }, { status: 409 });
