@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { ImageResponse } from 'next/og';
 import type { CSSProperties } from 'react';
 import { photoDataUri } from '@/lib/photos';
+import QRCode from 'qrcode';
 
 // Polices et logo lus une seule fois, à la première image (voir la doc Next « Using Node.js runtime with local assets »).
 // Chaque chemin est écrit en entier : passé par une variable, il faisait embarquer tout le
@@ -32,7 +33,7 @@ function loadAssets() {
 export type SocialCardFormat = 'landscape' | 'portrait';
 // footer : pastilles du bas, la première en bleu (ex. temps de lecture, puis l'adresse du site).
 // photo : image Unsplash (images.unsplash.com) ; sans photo, le visuel garde le fond de marque.
-export type SocialCardInput = { title: string; subtitle: string; badge: string; footer: string[]; photo: string | null };
+export type SocialCardInput = { title: string; subtitle: string; badge: string; footer: string[]; photo: string | null; destinationUrl: string };
 
 const NAVY = '#07142b';
 const BLUE = '#2563eb';
@@ -73,7 +74,7 @@ function BrandBackdrop({ width, height }: { width: number; height: number }) {
   );
 }
 
-function Card({ input, format, logoSrc, photoSrc }: { input: SocialCardInput; format: SocialCardFormat; logoSrc: string; photoSrc: string | null }) {
+function Card({ input, format, logoSrc, photoSrc, qrSrc }: { input: SocialCardInput; format: SocialCardFormat; logoSrc: string; photoSrc: string | null; qrSrc: string }) {
   const f = FORMATS[format];
   const portrait = format === 'portrait';
   const title = cardText(input.title, 90);
@@ -83,8 +84,8 @@ function Card({ input, format, logoSrc, photoSrc }: { input: SocialCardInput; fo
   const p = f.photo;
   // Le texte occupe le panneau gauche en paysage, le bas de l'image en portrait; sans photo, il est centré.
   const textArea: CSSProperties = portrait && photoSrc
-    ? { position: 'absolute', left: 0, top: p.height - 150, width: f.width, height: f.height - p.height + 150, justifyContent: 'flex-end' }
-    : { position: 'absolute', left: 0, top: 0, width: photoSrc ? p.left + 160 : f.width, height: f.height, justifyContent: 'center' };
+    ? { position: 'absolute', left: 0, top: p.height - 150, width: f.width, height: f.height - p.height - 90, justifyContent: 'flex-end' }
+    : { position: 'absolute', left: 0, top: 0, width: photoSrc ? p.left + 160 : f.width, height: f.height - (portrait ? 190 : 145), justifyContent: 'center' };
 
   return (
     <div style={row({ position: 'relative', width: '100%', height: '100%', background: NAVY, fontFamily: 'Inter', color: '#ffffff' })}>
@@ -111,6 +112,16 @@ function Card({ input, format, logoSrc, photoSrc }: { input: SocialCardInput; fo
         </div>
       </div>
 
+      <div style={fill({ left: portrait ? 64 : 56, bottom: portrait ? 34 : 28, alignItems: 'center', gap: portrait ? 22 : 16, padding: portrait ? 14 : 10, borderRadius: 18, background: '#ffffff', color: NAVY, boxShadow: '0 8px 28px rgba(0,0,0,.25)' })}>
+        {/* QR and destination are rendered from the real URL, never generated as artwork. */}
+        {/* eslint-disable-next-line @next/next/no-img-element -- next/og accepts img */}
+        <img src={qrSrc} width={portrait ? 150 : 112} height={portrait ? 150 : 112} alt="" />
+        <div style={column({ gap: 7, maxWidth: portrait ? 650 : 310 })}>
+          <div style={{ fontSize: portrait ? 21 : 15, fontWeight: 800, color: '#047857' }}>Scanne pour découvrir</div>
+          <div style={{ fontSize: portrait ? 19 : 13, fontWeight: 600, lineHeight: 1.25, overflowWrap: 'anywhere' }}>{cardText(input.destinationUrl.replace(/^https?:\/\//, ''), 90)}</div>
+        </div>
+      </div>
+
       <div style={column({ ...textArea, padding: f.pad })}>
         <div style={column({ width: f.text, gap: f.subtitle * 0.75, marginTop: portrait && photoSrc ? 0 : f.logo * 0.6 })}>
           <div style={row()}>
@@ -131,8 +142,11 @@ function Card({ input, format, logoSrc, photoSrc }: { input: SocialCardInput; fo
 
 export async function renderSocialCard(input: SocialCardInput, format: SocialCardFormat, headers?: Record<string, string>): Promise<ImageResponse> {
   const { width, height, photo } = FORMATS[format];
-  const [{ fonts, logoSrc }, photoSrc] = await Promise.all([loadAssets(), input.photo ? photoDataUri(input.photo, photo.width, photo.height) : null]);
-  return new ImageResponse(<Card input={input} format={format} logoSrc={logoSrc} photoSrc={photoSrc} />, { width, height, fonts, headers });
+  const [{ fonts, logoSrc }, photoSrc, qrSrc] = await Promise.all([
+    loadAssets(), input.photo ? photoDataUri(input.photo, photo.width, photo.height) : null,
+    QRCode.toDataURL(input.destinationUrl, { errorCorrectionLevel: 'M', margin: 2, width: 240, color: { dark: '#07142b', light: '#ffffff' } }),
+  ]);
+  return new ImageResponse(<Card input={input} format={format} logoSrc={logoSrc} photoSrc={photoSrc} qrSrc={qrSrc} />, { width, height, fonts, headers });
 }
 
 // JPEG, seul format d'image accepté par l'API de publication Instagram.

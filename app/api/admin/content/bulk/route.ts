@@ -30,7 +30,10 @@ export async function POST(request: NextRequest) {
       const update: Record<string, unknown> = { status, updatedAt: FieldValue.serverTimestamp() };
       if (action === 'publish' && !snapshot.data()?.publishedAt) update.publishedAt = FieldValue.serverTimestamp();
       // Without an image of its own, a newly published article shows the card drawn with its title.
-      if (newlyPublished.includes(snapshot) && !snapshot.data()?.image) update.image = `${siteUrl}${articleCoverPath({ title: String(snapshot.data()?.title || ''), category: String(snapshot.data()?.category || '') })}`;
+      if (newlyPublished.includes(snapshot) && !snapshot.data()?.image) {
+        const slug = String(snapshot.data()?.slug || snapshot.id);
+        update.image = `${siteUrl}${articleCoverPath({ title: String(snapshot.data()?.title || ''), category: String(snapshot.data()?.category || ''), destinationUrl: `${siteUrl}/fr/blog/${encodeURIComponent(slug)}` })}`;
+      }
       batch.update(snapshot.ref, update);
     }
     await batch.commit();

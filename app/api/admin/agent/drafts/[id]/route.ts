@@ -51,7 +51,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
         keywords: ['informatique', 'technologie'],
         tags: ['Informatique', 'technologie'],
         author: 'JcHub',
-        image: `${siteUrl}${articleCoverPath({ title: String(draft.title || 'Article JcHub'), category: String(draft.promotion?.name || 'JcHub / Journal') })}`,
+        image: `${siteUrl}${articleCoverPath({ title: String(draft.title || 'Article JcHub'), category: String(draft.promotion?.name || 'JcHub / Journal'), destinationUrl: `${siteUrl}/fr/blog/${encodeURIComponent(slug)}` })}`,
         readTime: '5 min',
         status: 'scheduled',
         scheduledFor,
@@ -95,7 +95,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       }
 
       const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || 'https://jchub.dev').replace(/\/$/, '');
-      const articleImage = `${siteUrl}${articleCoverPath({ title: String(draft.title || 'Article JcHub'), category: String(draft.promotion?.name || 'JcHub / Journal') })}`;
+      const articleImage = `${siteUrl}${articleCoverPath({ title: String(draft.title || 'Article JcHub'), category: String(draft.promotion?.name || 'JcHub / Journal'), destinationUrl: `${siteUrl}/fr/blog/${encodeURIComponent(slug)}` })}`;
       const scheduledFor = Timestamp.fromDate(requestedDate);
       const photo = await findArticlePhoto({ title: String(draft.title || ''), description: String(draft.description || ''), photo: existingArticle.data()?.photo });
       await articleReference.set({
@@ -142,7 +142,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       if (draft.status !== 'approved') return NextResponse.json({ error: 'Le brouillon doit être approuvé avant publication.' }, { status: 409 });
       const slug = String(draft.slug || id).toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-|-$/g, '').slice(0, 90) || id;
       const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || 'https://jchub.dev').replace(/\/$/, '');
-      const articleImage = `${siteUrl}${articleCoverPath({ title: String(draft.title || 'Article JcHub'), category: String(draft.promotion?.name || 'JcHub / Journal') })}`;
+      const articleImage = `${siteUrl}${articleCoverPath({ title: String(draft.title || 'Article JcHub'), category: String(draft.promotion?.name || 'JcHub / Journal'), destinationUrl: `${siteUrl}/fr/blog/${encodeURIComponent(slug)}` })}`;
       const articleReference = getAdminDb().collection('articles').doc(slug);
       const photo = await findArticlePhoto({ title: String(draft.title || ''), description: String(draft.description || ''), photo: (await articleReference.get()).data()?.photo });
       await articleReference.set({

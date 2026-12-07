@@ -104,7 +104,7 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   const articleUrl = `${baseUrl}${paths[locale]}`;
   const imageUrl = article.image.startsWith('/api/article-cover')
     ? `${baseUrl}${article.image}`
-    : `${baseUrl}${articleCoverPath({ title: article.title, category: article.category, lang: locale === 'en' ? 'en' : null })}`;
+    : `${baseUrl}${articleCoverPath({ title: article.title, category: article.category, destinationUrl: articleUrl, lang: locale === 'en' ? 'en' : null })}`;
   return {
     title: article.title,
     description: article.description || article.excerpt || article.title,

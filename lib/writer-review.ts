@@ -85,7 +85,7 @@ export async function reviewWriterArticle(reference: DocumentReference): Promise
     }
     if (update.title) {
       const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || 'https://jchub.dev').replace(/\/$/, '');
-      update.image = `${siteUrl}${articleCoverPath({ title: String(update.title), category: String(data.category || '') })}`;
+      update.image = `${siteUrl}${articleCoverPath({ title: String(update.title), category: String(data.category || ''), destinationUrl: `${siteUrl}/fr/blog/${encodeURIComponent(String(data.slug || reference.id))}` })}`;
     }
     await reference.update({
       ...update,
