@@ -10,6 +10,10 @@ import {
 import {
   decodeIncident, encodeIncident, importedModules, MAX_INCIDENT_INPUT, routeFileMatcher, shouldRepairIncident,
 } from '../lib/auto-repair/incident.ts';
+import {
+  checkDuplicateTitles, checkPage, checkRobots, checkSitemap, groupFindings, looksLikeOutage, normalizeUrl, pageTemplate,
+  parseSitemap, problemLines, readPage, seoSignature, tagAttributes,
+} from '../lib/auto-repair/seo.ts';
 
 const file = (path, extra = {}) => ({ path, status: 'modified', additions: 3, deletions: 1, ...extra });
 const TOKEN = '123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw';
@@ -188,4 +192,83 @@ test('une erreur de production demande toujours l’approbation, même minuscule
   assert.equal(decision.route, 'approval');
   assert.equal(decision.reasons[0], 'Erreur de production : ton accord est toujours demandé.');
   assert.equal(decideRoute([file('lib/turso-store.ts')], { forceApproval: 'x' }).route, 'forbidden', 'la base reste interdite');
+});
+
+const SITE = 'https://jchub.dev';
+const html = (head, body = '<h1>Titre</h1>') => `<!DOCTYPE html><html lang="fr"><head>${head}</head><body>${body}</body></html>`;
+const GOOD_HEAD = '<title>Mon article utile | JcHub</title><meta name="description" content="Une description claire de la page."/><link rel="canonical" href="https://jchub.dev/fr/blog/mon-article"/><link rel="alternate" hrefLang="en" href="https://jchub.dev/en/blog/my-article"/><script type="application/ld+json">{"@type":"Article"}</script>';
+const page = (head, extra = {}) => ({ url: 'https://jchub.dev/fr/blog/mon-article', status: 200, html: html(head), ...extra });
+const codes = (findings) => findings.map((item) => `${item.level}:${item.code}`).sort();
+
+test('SEO : une page saine ne remonte rien', () => {
+  assert.deepEqual(checkPage(page(GOOD_HEAD), { alternates: true }), []);
+  const facts = readPage(html(GOOD_HEAD));
+  assert.equal(facts.title, 'Mon article utile | JcHub');
+  assert.deepEqual(facts.hreflangs, ['en']);
+  assert.deepEqual(tagAttributes('<link rel="alternate" hrefLang="en" href="/a?x=1&amp;y=2">'), { rel: 'alternate', hreflang: 'en', href: '/a?x=1&y=2' });
+});
+
+test('SEO : erreurs d’une page (noindex, titre, description, canonique, JSON-LD)', () => {
+  assert.deepEqual(codes(checkPage(page('<meta name="robots" content="noindex, follow"/><link rel="canonical" href="https://jchub.dev/fr/blog"/><script type="application/ld+json">{"@type":</script>'))), [
+    'error:canonical-mismatch', 'error:description-missing', 'error:jsonld-invalid', 'error:noindex', 'error:title-missing',
+  ]);
+  assert.deepEqual(codes(checkPage(page(GOOD_HEAD, { xRobotsTag: 'noindex' }))), ['error:noindex']);
+  // Metadata streamed into the body still counts; an SVG <title> or a script does not.
+  assert.equal(readPage(`<html lang="fr"><body><svg><title>Icône</title></svg><script>"<title>x</title>"</script><title>Vrai titre</title></body></html>`).title, 'Vrai titre');
+  assert.equal(checkPage(page(GOOD_HEAD.replace('mon-article"', 'mon-article/"'))).length, 0, 'barre finale : même page');
+});
+
+test('SEO : statut, redirection et absence de réponse', () => {
+  assert.deepEqual(codes(checkPage({ url: `${SITE}/fr/x`, status: 404 })), ['error:page-status']);
+  assert.deepEqual(codes(checkPage({ url: `${SITE}/fr/x`, status: 308, location: '/fr/y' })), ['error:page-redirect']);
+  assert.deepEqual(codes(checkPage({ url: `${SITE}/fr/x`, status: 0, error: 'Pas de réponse en 20 s' })), ['error:page-unreachable']);
+  const bare = html(GOOD_HEAD.replace(/<link rel="(canonical|alternate)"[^>]*>/g, ''), '<p>pas de h1</p>').replace(' lang="fr"', '');
+  assert.deepEqual(codes(checkPage({ url: `${SITE}/fr/blog/mon-article`, status: 200, html: bare }, { alternates: true })),
+    ['warning:canonical-missing', 'warning:h1-missing', 'warning:hreflang-missing', 'warning:lang-missing'], 'avertissements seulement');
+});
+
+test('SEO : robots.txt et sitemap', () => {
+  assert.deepEqual(checkRobots(200, 'User-Agent: *\nAllow: /\nDisallow: /admin/\n\nSitemap: https://jchub.dev/sitemap.xml', SITE), []);
+  assert.deepEqual(codes(checkRobots(200, 'User-agent: *\nDisallow: /', SITE)), ['error:robots-blocks-all', 'warning:robots-no-sitemap']);
+  assert.deepEqual(codes(checkRobots(200, 'User-agent: GPTBot\nDisallow: /\n\nUser-agent: *\nAllow: /\nSitemap: x', SITE)), [], 'bloquer un seul robot est un choix');
+  assert.deepEqual(codes(checkRobots(500, '', SITE)), ['error:robots-unreachable']);
+
+  const sitemap = parseSitemap('<urlset><url><loc>https://jchub.dev/fr</loc><xhtml:link rel="alternate" hreflang="fr" href="https://jchub.dev/fr" /><xhtml:link rel="alternate" hreflang="en" href="https://jchub.dev/en" /></url><url><loc>https://other.dev/x</loc></url></urlset>');
+  assert.deepEqual(sitemap.urls, ['https://jchub.dev/fr', 'https://other.dev/x']);
+  assert.deepEqual(sitemap.alternates['https://jchub.dev/fr'], { fr: 'https://jchub.dev/fr', en: 'https://jchub.dev/en' });
+  assert.deepEqual(codes(checkSitemap(200, sitemap, SITE)), ['error:sitemap-foreign-url']);
+  assert.deepEqual(codes(checkSitemap(200, parseSitemap('<urlset></urlset>'), SITE)), ['error:sitemap-empty']);
+  assert.deepEqual(codes(checkSitemap(404, null, SITE)), ['error:sitemap-unreachable']);
+  assert.ok(parseSitemap('<sitemapindex><sitemap><loc>https://jchub.dev/s1.xml</loc></sitemap></sitemapindex>').index);
+});
+
+test('SEO : un problème par type de page, signature stable', () => {
+  assert.equal(pageTemplate('https://jchub.dev/fr/blog/mon-article'), '/blog/*');
+  assert.equal(pageTemplate('https://jchub.dev/en/tools/json'), '/tools/*');
+  assert.equal(pageTemplate('https://jchub.dev/fr'), '/');
+  assert.equal(pageTemplate('https://jchub.dev/fr/contact'), '/contact');
+  assert.equal(normalizeUrl('https://JCHUB.dev/fr/blog/?x=1#a'), 'https://jchub.dev/fr/blog');
+  const findings = ['a', 'b', 'c'].map((slug) => ({ code: 'description-missing', level: 'error', url: `${SITE}/fr/blog/${slug}`, detail: '' }));
+  findings.push({ code: 'h1-missing', level: 'warning', url: `${SITE}/fr`, detail: '' });
+  const groups = groupFindings(findings);
+  assert.equal(groups.length, 1);
+  assert.deepEqual(problemLines(groups), ['Description manquante · /blog/* · 3 pages']);
+  assert.equal(seoSignature(findings), 'description-missing@/blog/*');
+  assert.equal(seoSignature(findings.slice(1).reverse()), seoSignature(findings), 'mêmes problèmes, même signature, quel que soit l’ordre');
+  assert.deepEqual(codes(checkDuplicateTitles([{ url: 'a', title: 'X' }, { url: 'b', title: 'x' }, { url: 'c', title: 'Y' }])), ['warning:duplicate-title']);
+  assert.ok(looksLikeOutage(Array.from({ length: 6 }, (_, index) => ({ code: 'page-unreachable', level: 'error', url: `${SITE}/${index}`, detail: '' })), 10));
+  assert.ok(!looksLikeOutage(findings, 10));
+});
+
+test('bot : messages SEO', () => {
+  const seo = { site: 'https://jchub.dev', checked: 242, problems: ['Description manquante · /blog/* · 3 pages'] };
+  const approval = REPAIR_MESSAGES.approval({ kind: 'seo', seo, diagnosis: 'Le gabarit <article> oublie la description.', files: [{ path: 'app/[locale]/blog/[slug]/page.tsx', additions: 2, deletions: 1 }], reasons: ['Correctif SEO en production : ton accord est toujours demandé.'], pr: 9, prUrl: 'https://github.com/o/r/pull/9' });
+  assert.match(approval, /^🔎 <b>SEO · correctif prêt<\/b>/);
+  assert.match(approval, /jchub\.dev/);
+  assert.match(approval, /&lt;article&gt;/);
+  assert.match(approval, /Description manquante · \/blog\/\* · 3 pages/);
+  assert.match(REPAIR_MESSAGES.seoDiagnosis('database', seo, 'Description vide dans l’admin.', 'Remplis-la.'), /SEO · contenu de la base/);
+  assert.match(REPAIR_MESSAGES.deployed(9, '', 'resolved'), /Les problèmes réparés ont disparu/);
+  assert.match(REPAIR_MESSAGES.deployed(9, '', 'remaining:Titre manquant · / · 1 page'), /Encore présent :\n• Titre manquant/);
+  assert.doesNotMatch(REPAIR_MESSAGES.deployed(9, ''), /Contrôle SEO/, 'pas de section SEO pour une autre réparation');
 });

@@ -66,7 +66,7 @@ export default function InsightsPerformancePage() {
         })}
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
           <Gauge value={data?.availability ?? null} label="Disponibilité mesurée" color={(data?.availability ?? 100) >= 99.5 ? '#16a34a' : (data?.availability ?? 100) >= 98 ? '#f59e0b' : '#ef4444'} suffix=" %" />
-          <p className="mt-1 text-center text-[10px] text-slate-400">{(data?.calls ?? 0) >= 20 ? `Appels d’API sans erreur 5xx (${nf.format(data?.calls ?? 0)})` : `Pas assez de mesures (${nf.format(data?.calls ?? 0)} appel(s), il en faut 20)`}</p>
+          <p className="mt-1 text-center text-[10px] text-slate-400">{(data?.calls ?? 0) >= 20 ? `Appels API visiteurs sans erreur 5xx, hors cron (${nf.format(data?.calls ?? 0)})` : `Pas assez de mesures hors cron (${nf.format(data?.calls ?? 0)} appel(s), il en faut 20)`}</p>
         </div>
         {(['FCP', 'TTFB'] as const).map((name) => (
           <div key={name} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
