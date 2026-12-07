@@ -14,10 +14,6 @@
       "schedule": "15 8 * * *"
     },
     {
-      "path": "/api/cron/publish-tool-devto",
-      "schedule": "0 9 * * *"
-    },
-    {
       "path": "/api/cron/publish-social",
       "schedule": "0 9 * * *"
     },
