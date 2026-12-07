@@ -27,8 +27,8 @@ const HOUR = 3600_000;
 export const ALERT_RULES: AlertRuleDefinition[] = [
   { id: 'error_spike', label: 'Rafale d’erreurs serveur', description: 'Nombre de réponses 5xx de l’API sur la dernière heure.', threshold: 10, unit: 'erreurs / h', level: 'critique', timing: 'immédiat', cooldownMs: HOUR, channels: ['email'] },
   { id: 'cron_failed', label: 'Tâche planifiée en échec', description: 'Un cron (publication, traduction, sauvegarde, agents…) répond par une erreur serveur.', threshold: null, unit: '', level: 'critique', timing: 'immédiat', cooldownMs: 6 * HOUR, channels: ['email'] },
-  { id: 'availability', label: 'Disponibilité en baisse', description: 'Part des appels d’API sans erreur serveur sur les dernières 24 h.', threshold: 99, unit: '%', level: 'critique', timing: 'quotidien', cooldownMs: 20 * HOUR, channels: ['email'] },
-  { id: 'slow_api', label: 'API lente', description: '95ᵉ centile du temps de réponse de l’API sur les dernières 24 h.', threshold: 3000, unit: 'ms', level: 'attention', timing: 'quotidien', cooldownMs: 20 * HOUR, channels: ['email'] },
+  { id: 'availability', label: 'Disponibilité en baisse', description: 'Part des appels d’API visiteurs sans erreur serveur sur les dernières 24 h, hors tâches cron.', threshold: 99, unit: '%', level: 'critique', timing: 'quotidien', cooldownMs: 20 * HOUR, channels: ['email'] },
+  { id: 'slow_api', label: 'API lente', description: '95ᵉ centile du temps de réponse des API visiteurs sur les dernières 24 h, hors tâches cron.', threshold: 3000, unit: 'ms', level: 'attention', timing: 'quotidien', cooldownMs: 20 * HOUR, channels: ['email'] },
   { id: 'traffic_drop', label: 'Chute du trafic', description: 'Baisse des visiteurs d’hier par rapport à la moyenne des 7 jours d’avant.', threshold: 50, unit: '% de baisse', level: 'attention', timing: 'quotidien', cooldownMs: 20 * HOUR, channels: ['email'] },
   { id: 'seo_drop', label: 'Chute des clics Google', description: 'Baisse des clics Search Console sur 7 jours par rapport aux 7 jours d’avant.', threshold: 40, unit: '% de baisse', level: 'attention', timing: 'quotidien', cooldownMs: 20 * HOUR, channels: ['email'] },
 ];
@@ -56,17 +56,17 @@ export function checkCronFailure(path: string, status: number, summary?: string)
   return { title: `Le cron « ${name} » a échoué`, message: `La tâche planifiée ${path} a répondu ${status}${summary ? ` : ${summary}` : ''}. Elle ne sera pas relancée avant sa prochaine exécution prévue.` };
 }
 
-/** Share of API calls without server error over 24 h; below 20 calls the share says nothing. */
+/** Share of visitor API calls without server error over 24 h; below 20 calls the share says nothing. */
 export function checkAvailability(calls: number, serverErrors: number, threshold: number): Triggered | null {
   if (calls < 20) return null;
   const availability = ((calls - serverErrors) / calls) * 100;
   if (availability >= threshold) return null;
-  return { title: `Disponibilité à ${nf(availability)} %`, message: `${serverErrors} erreur(s) serveur sur ${calls} appels d’API ces dernières 24 h : disponibilité de ${nf(availability)} % (seuil : ${threshold} %).` };
+  return { title: `Disponibilité à ${nf(availability)} %`, message: `${serverErrors} erreur(s) serveur sur ${calls} appels d’API visiteurs (hors cron) ces dernières 24 h : disponibilité de ${nf(availability)} % (seuil : ${threshold} %).` };
 }
 
 export function checkSlowApi(p95: number | null, calls: number, threshold: number): Triggered | null {
   if (p95 === null || calls < 20 || p95 <= threshold) return null;
-  return { title: `API lente : ${nf(p95)} ms`, message: `95 % des appels d’API répondent en moins de ${nf(p95)} ms sur les dernières 24 h (seuil : ${nf(threshold)} ms). Regarde les routes les plus lentes dans Performance.` };
+  return { title: `API lente : ${nf(p95)} ms`, message: `95 % des appels d’API visiteurs (hors cron) répondent en moins de ${nf(p95)} ms sur les dernières 24 h (seuil : ${nf(threshold)} ms). Regarde les routes les plus lentes dans Performance.` };
 }
 
 /** Yesterday's visitors against the average of the 7 days before; ignored below 20 visitors a day. */

@@ -11,7 +11,7 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync, writeFileSync } from 'node:fs';
 import {
   checkDuplicateTitles, checkPage, checkRobots, checkSitemap, groupFindings, looksLikeOutage, parseSitemap,
-  problemLines, readPage, seoSignature,
+  isAllowedSitemapUrl, problemLines, readPage, seoSignature,
 } from '../../lib/auto-repair/seo.ts';
 
 const env = process.env;
@@ -31,6 +31,7 @@ function summary(markdown) {
 
 /** One request as a search engine makes it: no redirect followed, 20 s at most. */
 async function fetchOnce(url, { bust = false } = {}) {
+  if (!isAllowedSitemapUrl(url, SITE)) return { url, status: 0, error: 'Adresse ignorée : hôte différent ou protocole non HTTPS' };
   const target = bust ? `${url}${url.includes('?') ? '&' : '?'}auto-repair-seo=${Date.now()}` : url;
   try {
     const response = await fetch(target, { redirect: 'manual', signal: AbortSignal.timeout(20_000), headers: { 'User-Agent': USER_AGENT, Accept: 'text/html,application/xml;q=0.9,*/*;q=0.8' } });
@@ -72,7 +73,9 @@ async function checkSite(only = null) {
   const sitemapResponse = await fetchPage(`${SITE}/sitemap.xml`);
   let sitemap = sitemapResponse.status === 200 ? parseSitemap(sitemapResponse.html || '') : null;
   if (sitemap?.index) {
-    const children = await mapLimit(sitemap.urls.slice(0, 20), CONCURRENCY, (url) => fetchPage(url));
+    findings.push(...checkSitemap(200, sitemap, SITE));
+    const allowedSitemaps = sitemap.urls.filter((url) => isAllowedSitemapUrl(url, SITE)).slice(0, 20);
+    const children = await mapLimit(allowedSitemaps, CONCURRENCY, (url) => fetchPage(url));
     const merged = { index: false, urls: [], alternates: {} };
     for (const child of children) {
       if (child.status !== 200) { findings.push({ code: 'sitemap-unreachable', level: 'error', url: child.url, detail: `HTTP ${child.status || 'sans réponse'}` }); continue; }
@@ -85,7 +88,7 @@ async function checkSite(only = null) {
   findings.push(...checkSitemap(sitemapResponse.status, sitemap, SITE));
 
   const listed = Array.from(new Set(sitemap?.urls ?? []));
-  const urls = only ? only : listed.slice(0, MAX_PAGES);
+  const urls = (only ? only : listed.slice(0, MAX_PAGES)).filter((url) => isAllowedSitemapUrl(url, SITE));
   const pages = await mapLimit(urls, CONCURRENCY, (url) => fetchPage(url, { bust: Boolean(only) }));
   const titles = [];
   for (const page of pages) {

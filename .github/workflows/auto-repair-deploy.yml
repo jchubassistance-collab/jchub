@@ -82,11 +82,40 @@ jobs:
         run: |
           gh pr merge "$PR" --squash --match-head-commit "$SHA" --delete-branch
           git fetch -q origin main
-          git checkout -q --detach origin/main
+          merged_sha=$(git rev-parse origin/main)
+          git checkout -q --detach "$merged_sha"
+          echo "sha=$merged_sha" >> "$GITHUB_OUTPUT"
           # A merge made with the workflow's token starts no workflow: the CI of main is asked for,
           # so main shows the repair's result instead of the failure that started it.
           gh workflow run ci.yml --ref main || echo "CI de main non relancée."
-          npm ci
+
+      - name: Dépendances du commit fusionné
+        id: merged_install
+        run: npm ci
+
+      - name: Types du commit fusionné
+        id: merged_types
+        run: npm run -s typecheck
+
+      - name: Lint du commit fusionné
+        id: merged_lint
+        run: npm run -s lint
+
+      - name: Tests du commit fusionné
+        id: merged_tests
+        run: npm test
+
+      - name: Vérifier que main correspond toujours au commit testé
+        id: main_current
+        run: |
+          git fetch -q origin main
+          current_sha=$(git rev-parse origin/main)
+          if [ "$current_sha" != "$TESTED_MAIN_SHA" ]; then
+            echo "main a avancé depuis les vérifications (${TESTED_MAIN_SHA:0:7} → ${current_sha:0:7}); déploiement bloqué."
+            exit 1
+          fi
+        env:
+          TESTED_MAIN_SHA: ${{ steps.merge.outputs.sha }}
 
       - name: Déploiement en cours (pour un éventuel retour arrière)
         id: previous
@@ -98,8 +127,23 @@ jobs:
       - name: Build Vercel
         id: build
         run: |
+          test "$(git rev-parse HEAD)" = "$TESTED_MAIN_SHA" || { echo "Le checkout ne correspond pas au commit vérifié."; exit 1; }
           npx -y vercel@latest pull --yes --environment=production --token "$VERCEL_TOKEN"
           npx -y vercel@latest build --prod --token "$VERCEL_TOKEN"
+        env:
+          TESTED_MAIN_SHA: ${{ steps.merge.outputs.sha }}
+
+      - name: Vérifier main avant le déploiement en production
+        id: deploy_guard
+        run: |
+          git fetch -q origin main
+          current_sha=$(git rev-parse origin/main)
+          if [ "$current_sha" != "$TESTED_MAIN_SHA" ]; then
+            echo "main a avancé pendant le build (${TESTED_MAIN_SHA:0:7} → ${current_sha:0:7}); déploiement bloqué."
+            exit 1
+          fi
+        env:
+          TESTED_MAIN_SHA: ${{ steps.merge.outputs.sha }}
 
       - name: Déploiement Vercel
         id: deploy
@@ -129,11 +173,13 @@ jobs:
         run: node --experimental-strip-types scripts/auto-repair/deploy.mjs report
         env:
           STEP_GATE: ${{ steps.gate.outcome }}
-          STEP_INSTALL: ${{ steps.install.outcome }}
-          STEP_TYPES: ${{ steps.types.outcome }}
-          STEP_LINT: ${{ steps.lint.outcome }}
-          STEP_TESTS: ${{ steps.tests.outcome }}
           STEP_MERGE: ${{ steps.merge.outcome }}
+          STEP_MAIN_CURRENT: ${{ steps.main_current.outcome }}
+          STEP_DEPLOY_GUARD: ${{ steps.deploy_guard.outcome }}
+          STEP_INSTALL: ${{ steps.merged_install.outcome == 'failure' && 'failure' || steps.install.outcome }}
+          STEP_TYPES: ${{ steps.merged_types.outcome == 'failure' && 'failure' || steps.types.outcome }}
+          STEP_LINT: ${{ steps.merged_lint.outcome == 'failure' && 'failure' || steps.lint.outcome }}
+          STEP_TESTS: ${{ steps.merged_tests.outcome == 'failure' && 'failure' || steps.tests.outcome }}
           STEP_BUILD: ${{ steps.build.outcome }}
           STEP_DEPLOY: ${{ steps.deploy.outcome }}
           STEP_HEALTH: ${{ steps.health.outcome }}

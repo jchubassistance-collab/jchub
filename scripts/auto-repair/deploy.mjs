@@ -35,7 +35,7 @@ async function gate() {
   console.log(`PR #${pr} autorisée sur ${sha.slice(0, 7)} (${labels.join(', ')}).`);
 }
 
-/** 6 rounds, 30 s apart: a page fails when it answers 5xx or not at all; two failed rounds in a row = unhealthy. */
+/** 6 rounds, 30 s apart: a page fails unless it answers 200; two failed rounds in a row = unhealthy. */
 async function health() {
   const site = (env.AUTOREPAIR_SITE_URL?.trim() || 'https://jchub.dev').replace(/\/$/, '');
   const paths = (env.AUTOREPAIR_HEALTH_PATHS?.split(',').map((path) => path.trim()).filter(Boolean)) || ['/', '/fr', '/en', '/fr/outils', '/fr/blog'];
@@ -45,7 +45,7 @@ async function health() {
     for (const path of paths) {
       try {
         const response = await fetch(`${site}${path}${path.includes('?') ? '&' : '?'}auto-repair-check=${Date.now()}`, { redirect: 'follow', signal: AbortSignal.timeout(20_000), headers: { 'User-Agent': 'jchub-auto-repair-healthcheck' } });
-        if (response.status >= 500) problems.push(`${path} → ${response.status}`);
+        if (response.status !== 200) problems.push(`${path} → ${response.status}`);
       } catch (error) {
         problems.push(`${path} → ${error.name === 'TimeoutError' ? 'pas de réponse en 20 s' : error.message}`);
       }
@@ -86,6 +86,8 @@ async function report() {
     ['STEP_LINT', 'Lint'],
     ['STEP_TESTS', 'Tests'],
     ['STEP_MERGE', 'Fusion dans main (conflit ou main a changé)'],
+    ['STEP_MAIN_CURRENT', 'Vérification de main avant déploiement'],
+    ['STEP_DEPLOY_GUARD', 'Vérification de main avant déploiement'],
     ['STEP_BUILD', 'Build Vercel'],
     ['STEP_DEPLOY', 'Déploiement Vercel'],
   ];

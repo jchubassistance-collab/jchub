@@ -16,6 +16,8 @@ import {
 
 const HOUR = 3600_000;
 const DAY = 24 * HOUR;
+// This integration is intentionally muted while Dev.to publication failures are handled separately.
+const MUTED_CRON_FAILURE_ALERTS = new Set(['/api/cron/publish-tool-devto']);
 const isProduction = () => process.env.VERCEL_ENV === 'production';
 const adminUrl = (path: string) => `https://${(process.env.ADMIN_HOST || 'admin.jchub.dev').trim()}${path}`;
 
@@ -95,6 +97,7 @@ export async function onServerError(): Promise<void> {
 /** After a cron answered 5xx: one e-mail per cron and per cooldown, not one per failure. */
 export async function onCronFailure(path: string, status: number, summary?: string): Promise<void> {
   if (!isProduction()) return;
+  if (MUTED_CRON_FAILURE_ALERTS.has(path)) return;
   const triggered = checkCronFailure(path, status, summary);
   if (!triggered) return;
   const name = path.split('/')[3];
@@ -110,16 +113,37 @@ export async function runDailyChecks(now = Date.now()) {
     return setting?.enabled && setting.threshold !== null ? setting.threshold : null;
   };
 
-  const calls = await query<{ status: string; value: number }>("SELECT name AS status, value FROM events WHERE type IN ('api_call', 'tool_api') AND origin = 'server' AND value IS NOT NULL AND ts >= ? LIMIT 50000", [now - DAY]);
-  const serverErrors = calls.filter((call) => Number(call.status) >= 500).length;
+  const calls = await query<{ status: string; value: number; path: string }>("SELECT name AS status, value, path FROM events WHERE type IN ('api_call', 'tool_api') AND origin = 'server' AND value IS NOT NULL AND ts >= ? ORDER BY ts DESC LIMIT 50000", [now - DAY]);
+  const visitorCalls = calls.filter((call) => !String(call.path).startsWith('/api/cron/'));
+  const serverErrors = visitorCalls.filter((call) => Number(call.status) >= 500).length;
   const availability = active('availability');
   if (availability !== null) {
-    const triggered = checkAvailability(calls.length, serverErrors, availability);
+    const triggered = checkAvailability(visitorCalls.length, serverErrors, availability);
+    if (triggered && serverErrors) {
+      const routes = new Map<string, number>();
+      for (const call of visitorCalls) if (Number(call.status) >= 500) routes.set(call.path, (routes.get(call.path) ?? 0) + 1);
+      const details = Array.from(routes, ([path, count]) => `${path} (${count})`).slice(0, 3).join(', ');
+      if (details) triggered.message += ` Routes en erreur : ${details}.`;
+    }
     results.availability = triggered ? JSON.stringify(await raiseAlert('availability', triggered, { link: adminUrl('/admin/insights/performance') })) : 'ok';
   }
   const slow = active('slow_api');
   if (slow !== null) {
-    const triggered = checkSlowApi(percentile(calls.map((call) => num(call.value)), 0.95), calls.length, slow);
+    // Background crons can run for seconds or minutes; they are shown in the routes table but
+    // must not make visitor-facing API latency appear unhealthy.
+    const triggered = checkSlowApi(percentile(visitorCalls.map((call) => num(call.value)), 0.95), visitorCalls.length, slow);
+    if (triggered) {
+      const durations = new Map<string, number[]>();
+      for (const call of visitorCalls) {
+        const values = durations.get(call.path) ?? [];
+        values.push(num(call.value));
+        durations.set(call.path, values);
+      }
+      const routes = Array.from(durations, ([path, values]) => ({ path, p95: percentile(values, 0.95) ?? 0 }))
+        .sort((a, b) => b.p95 - a.p95).slice(0, 3)
+        .map(({ path, p95 }) => `${path} (${Math.round(p95)} ms p95)`).join(', ');
+      if (routes) triggered.message += ` Routes les plus lentes : ${routes}.`;
+    }
     results.slow_api = triggered ? JSON.stringify(await raiseAlert('slow_api', triggered, { link: adminUrl('/admin/insights/performance') })) : 'ok';
   }
   const traffic = active('traffic_drop');

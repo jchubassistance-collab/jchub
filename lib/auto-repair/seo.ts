@@ -110,6 +110,18 @@ export type Sitemap = {
   alternates: Record<string, Record<string, string>>;
 };
 
+/** Only crawl HTTPS URLs on the configured site's exact host. */
+export function isAllowedSitemapUrl(raw: string, site: string): boolean {
+  try {
+    const target = new URL(raw);
+    const base = new URL(site);
+    return target.protocol === 'https:' && target.username === '' && target.password === ''
+      && target.host.toLowerCase() === base.host.toLowerCase();
+  } catch {
+    return false;
+  }
+}
+
 export function parseSitemap(xml: string): Sitemap {
   const index = /<sitemapindex[\s>]/i.test(xml);
   const urls: string[] = [];
@@ -134,10 +146,10 @@ export function checkSitemap(status: number, sitemap: Sitemap | null, site: stri
   if (status !== 200) return [finding('sitemap-unreachable', 'error', url, `HTTP ${status || 'sans réponse'}`)];
   if (!sitemap || !sitemap.urls.length) return [finding('sitemap-empty', 'error', url, 'Aucune adresse <loc> trouvée')];
   const host = new URL(site).host.toLowerCase();
-  const foreign = sitemap.urls.filter((item) => {
-    try { return new URL(item).host.toLowerCase() !== host; } catch { return true; }
-  });
-  return foreign.length ? [finding('sitemap-foreign-url', 'error', url, `${foreign.length} adresse(s) hors de ${host}, ex. ${foreign[0]}`)] : [];
+  const foreign = sitemap.urls.filter((item) => !isAllowedSitemapUrl(item, site));
+  let exampleHost = 'adresse invalide';
+  try { if (foreign[0]) exampleHost = new URL(foreign[0]).host.toLowerCase() || exampleHost; } catch { /* Keep the safe fallback. */ }
+  return foreign.length ? [finding('sitemap-foreign-url', 'error', url, `${foreign.length} adresse(s) HTTPS hors de ${host}, hôte d’exemple : ${exampleHost}`)] : [];
 }
 
 // ---------------------------------------------------------------------------------------------

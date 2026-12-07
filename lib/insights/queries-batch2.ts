@@ -181,8 +181,9 @@ export async function apiHealth(range: Range) {
     route.durations.push(duration);
     routes.set(String(row.path), route);
   }
-  const total = rows.length;
-  const serverErrors = Array.from(days.values()).reduce((sum, day) => sum + day.server, 0);
+  const visitorCalls = rows.filter((row) => !String(row.path).startsWith('/api/cron/'));
+  const total = visitorCalls.length;
+  const serverErrors = visitorCalls.filter((row) => Number(row.status) >= 500).length;
   return {
     candles: Array.from(hours.entries()).sort(([a], [b]) => a - b).map(([hour, values]) => ({ time: hour / 1000, min: Math.min(...values), p50: percentile(values, 0.5) ?? 0, p95: percentile(values, 0.95) ?? 0, max: Math.max(...values), calls: values.length })),
     daily: Array.from(days.values()).sort((a, b) => a.day.localeCompare(b.day)),
