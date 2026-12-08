@@ -21,9 +21,10 @@ author: Jessy Ngnambongo
 image: >-
   /api/article-cover?title=Comment+fonctionne+un+r%C3%A9seau+mobile%2C+de+ton+t%C3%A9l%C3%A9phone+%C3%A0+Internet&category=R%C3%A9seau+%26+T%C3%A9l%C3%A9com
 readTime: 4 min
-status: scheduled
+status: published
+publishedAt: '2026-12-08T09:11:01.904Z'
 scheduledFor: '2026-12-08T07:00:00.000Z'
-updatedAt: '2026-11-04T14:17:51.910Z'
+updatedAt: '2026-12-08T09:11:01.904Z'
 ---
 Tu ouvres WhatsApp, le message part en une seconde. Entre ton pouce et le téléphone de ton ami, il a pourtant traversé une antenne, des câbles de fibre, plusieurs salles de machines et peut-être un océan. Voici ce trajet, étape par étape, sans jargon inutile.
 
