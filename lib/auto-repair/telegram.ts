@@ -258,6 +258,42 @@ export const REPAIR_MESSAGES = {
     sections: [['📉 Constaté', esc(clip(reason, 600))]],
     note: restored ? 'Après correction, réactive les déploiements avec : vercel promote <url-du-nouveau-déploiement>.' : undefined,
   }),
+  // Availability watch (scripts/auto-repair/uptime.mjs), outside Vercel.
+  siteDown: (cause: 'paused' | 'down', problems: string[], since: number) => card(cause === 'paused'
+    ? {
+      icon: '🛑',
+      title: 'Site hors ligne · Vercel a suspendu le déploiement',
+      subtitle: 'Ce n’est pas le code : limite d’usage du plan ou facturation. Aucune réparation automatique possible.',
+      fields: [['🕒 Constaté', esc(formatWhen(since))]],
+      sections: [['📉 Réponses', bullets(problems)], ['💡 À faire', 'Ouvre vercel.com › <b>Usage</b> : la bannière donne la raison et la date de fin de la pause.']],
+      note: 'Je te préviens dès que le site répond de nouveau.',
+    }
+    : {
+      icon: '🔴',
+      title: 'Site hors ligne',
+      subtitle: 'Aucune des pages testées ne répond correctement.',
+      fields: [['🕒 Constaté', esc(formatWhen(since))]],
+      sections: [['📉 Réponses', bullets(problems)]],
+      note: 'Contrôlé deux fois à 30 s d’écart. Je te préviens dès que le site répond de nouveau.',
+    }),
+  siteStillDown: (cause: 'paused' | 'down', duration: string, problems: string[]) => card({
+    icon: cause === 'paused' ? '🛑' : '🔴',
+    title: `Toujours hors ligne · depuis ${duration}`,
+    subtitle: cause === 'paused' ? 'Le déploiement Vercel est toujours suspendu.' : 'Aucune des pages testées ne répond correctement.',
+    sections: [['📉 Réponses', bullets(problems)]],
+  }),
+  siteBack: (duration: string) => card({
+    icon: '✅',
+    title: 'Site rétabli',
+    subtitle: `Les pages répondent de nouveau, après ${duration} de coupure.`,
+  }),
+  tokensBroken: (problems: string[]) => card({
+    icon: '🔑',
+    title: 'Accès à renouveler',
+    subtitle: 'Sans eux, les réparations ou les déploiements échoueront.',
+    sections: [['📌 Détails', bullets(problems)]],
+    note: 'Contrôlé chaque jour. Mets la nouvelle valeur dans les secrets GitHub (Settings › Secrets › Actions).',
+  }),
   status: (repairs: Array<{ number: number; title: string; url: string; labels: string[]; createdAt: string }>) => card(repairs.length
     ? {
       icon: '📋',
@@ -271,7 +307,7 @@ export const REPAIR_MESSAGES = {
   start: () => card({
     icon: '🛠️',
     title: 'Auto-repair JcHub · actif',
-    subtitle: 'Je surveille la CI de main, les erreurs serveur et le SEO technique de la production (chaque matin).',
+    subtitle: 'Je surveille la CI de main, les erreurs serveur, la disponibilité du site (toutes les 10 min) et son SEO technique (chaque jour).',
     sections: [['Ce que tu recevras ici', bullets([
       'Les correctifs qui demandent ton accord, avec Approuver / Refuser',
       'Les diagnostics quand la cause n’est pas dans le code',

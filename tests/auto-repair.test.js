@@ -14,6 +14,9 @@ import {
   checkDuplicateTitles, checkPage, checkRobots, checkSitemap, groupFindings, looksLikeOutage, normalizeUrl, pageTemplate,
   parseSitemap, problemLines, readPage, seoSignature, tagAttributes,
 } from '../lib/auto-repair/seo.ts';
+import {
+  classifyResponse, formatDuration, parseUptimeMarkers, reminderDue, siteState, uptimeMarker,
+} from '../lib/auto-repair/uptime.ts';
 
 const file = (path, extra = {}) => ({ path, status: 'modified', additions: 3, deletions: 1, ...extra });
 const TOKEN = '123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw';
@@ -271,4 +274,37 @@ test('bot : messages SEO', () => {
   assert.match(REPAIR_MESSAGES.deployed(9, '', 'resolved'), /Les problèmes réparés ont disparu/);
   assert.match(REPAIR_MESSAGES.deployed(9, '', 'remaining:Titre manquant · / · 1 page'), /Encore présent :\n• Titre manquant/);
   assert.doesNotMatch(REPAIR_MESSAGES.deployed(9, ''), /Contrôle SEO/, 'pas de section SEO pour une autre réparation');
+});
+
+test('sentinelle : réponses du site', () => {
+  assert.equal(classifyResponse('/fr', 402, 'Payment required\n\nDEPLOYMENT_DISABLED\n').state, 'paused');
+  assert.equal(classifyResponse('/fr', 402, 'Payment required\n\nDEPLOYMENT_DISABLED\n').detail, 'DEPLOYMENT_DISABLED');
+  assert.equal(classifyResponse('/fr', 503, 'DEPLOYMENT_PAUSED').state, 'paused');
+  assert.equal(classifyResponse('/fr', 200).state, 'ok');
+  assert.equal(classifyResponse('/fr', 500, 'FUNCTION_INVOCATION_FAILED').detail, 'HTTP 500 · FUNCTION_INVOCATION_FAILED');
+  assert.equal(classifyResponse('/fr', 403).state, 'blocked');
+  assert.equal(classifyResponse('/fr', 0, '', 'Pas de réponse en 20 s').state, 'unreachable');
+  const ok = classifyResponse('/fr', 200);
+  const paused = classifyResponse('/en', 402, 'DEPLOYMENT_DISABLED');
+  const failed = classifyResponse('/en', 502);
+  const blocked = classifyResponse('/en', 429);
+  assert.equal(siteState([ok, failed]), 'up', 'une page qui répond : le site est en ligne');
+  assert.equal(siteState([paused, failed]), 'paused');
+  assert.equal(siteState([failed, classifyResponse('/x', 0)]), 'down');
+  assert.equal(siteState([blocked, blocked]), 'unknown', 'le pare-feu qui refuse la sentinelle ne dit rien du site');
+});
+
+test('sentinelle : durées, rappels et mémoire du ticket', () => {
+  assert.equal(formatDuration(12 * 60_000), '12 min');
+  assert.equal(formatDuration(135 * 60_000), '2 h 15 min');
+  assert.equal(formatDuration(76 * 3600_000), '3 j 4 h');
+  assert.ok(!reminderDue(0 + 1, 5 * 3600_000));
+  assert.ok(reminderDue(0, 6 * 3600_000));
+  const first = uptimeMarker({ since: 1000, told: 1000, cause: 'paused' });
+  const later = uptimeMarker({ since: 1000, told: 9000, cause: 'down' });
+  assert.deepEqual(parseUptimeMarkers(['texte', first, `Rappel\n\n${later}`]), { since: 1000, told: 9000, cause: 'down' }, 'le dernier marqueur gagne');
+  assert.equal(parseUptimeMarkers(['rien']), null);
+  assert.match(REPAIR_MESSAGES.siteDown('paused', ['/fr → DEPLOYMENT_DISABLED'], Date.UTC(2026, 11, 10, 9)), /Vercel a suspendu le déploiement[\s\S]*DEPLOYMENT_DISABLED/);
+  assert.match(REPAIR_MESSAGES.siteBack('3 j 4 h'), /après 3 j 4 h de coupure/);
+  assert.match(REPAIR_MESSAGES.tokensBroken(['VERCEL_TOKEN refusé (HTTP 403) : <x>']), /&lt;x&gt;/);
 });
