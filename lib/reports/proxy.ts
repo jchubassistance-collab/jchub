@@ -89,7 +89,7 @@ export async function writeRequestReport(request: NextRequest, response: Respons
       const target = response.headers.get('location');
       entry.st = response.status;
       entry.ms = Math.max(0, Date.now() - entry.t);
-      entry.rs = target ? `Redirigé vers ${truncate(target.replace(/^https?:\\/\\/[^/]+/, ''), 150)}` : `Réponse ${response.status} du proxy`;
+      entry.rs = target ? `Redirigé vers ${truncate(target.replace(/^https?:\/\/[^/]+/, ''), 150)}` : `Réponse ${response.status} du proxy`;
     }
     await rtdbUpdate(requestPath(id), entry, 4000);
   } catch (error) {
