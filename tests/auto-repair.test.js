@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import {
   changedDatabasePackages, cleanLog, decideRoute, failureSignature, filesInLog, globToRegExp, usesDatabase,
 } from '../lib/auto-repair/policy.ts';
@@ -135,9 +137,31 @@ test('cartes HTML : tout texte variable est échappé', () => {
   assert.match(REPAIR_MESSAGES.diagnosis('external', incident, 'Quota Gemini dépassé', 'Attendre ou augmenter le quota'), /^🌐 <b>Erreur serveur · cause externe<\/b>[\s\S]*💡 Piste/);
   assert.match(REPAIR_MESSAGES.deployBlocked(9, 'Tests'), /Rien n’a été mis en production[\s\S]*<b>Tests<\/b>/);
   assert.match(REPAIR_MESSAGES.rolledBack(9, 'x', false), /^🆘/);
+  for (const restored of [true, false]) assert.match(REPAIR_MESSAGES.rolledBack(9, 'x', restored), /plus mis en production[\s\S]*vercel promote &lt;url/);
   assert.match(REPAIR_MESSAGES.status([]), /Aucune réparation en cours/);
   assert.match(REPAIR_MESSAGES.status([{ number: 12, title: 'auto-repair: Corrige <x>', url: 'https://g/12', labels: ['auto-repair', 'auto-repair/pending'], createdAt: '' }]), /🟡 en attente · <a href="https:\/\/g\/12">#12<\/a> Corrige &lt;x&gt;/);
   for (const message of [approval, REPAIR_MESSAGES.failed('x'.repeat(5000), 'y'.repeat(5000)), REPAIR_MESSAGES.start()]) assert.ok(message.length < 4000);
+});
+
+// Vercel's Git integration must skip the commit the deploy workflow merges (it deploys it itself,
+// after its checks), and only that one: every other push on main still deploys.
+test('vercel.json ignoreCommand : saute seulement les commits fusionnés par le workflow de déploiement', (t) => {
+  const { ignoreCommand } = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'));
+  const workflow = readFileSync(new URL('../.github/workflows/auto-repair-deploy.yml', import.meta.url), 'utf8');
+  assert.match(workflow, /gh pr merge "\$PR" --squash --match-head-commit "\$SHA" --delete-branch --subject "\$title \(#\$PR\) \[auto-repair-deploy\]"/);
+  assert.ok(ignoreCommand.includes('[auto-repair-deploy]'));
+  // Vercel: exit 0 skips the build, anything else builds.
+  const skips = (ref, message) => {
+    const run = spawnSync('sh', ['-c', ignoreCommand], { env: { ...process.env, VERCEL_GIT_COMMIT_REF: ref, VERCEL_GIT_COMMIT_MESSAGE: message } });
+    if (run.error) return null;
+    return run.status === 0;
+  };
+  if (skips('main', '') === null) { t.skip('sh introuvable'); return; }
+  assert.equal(skips('main', 'auto-repair: Corrige le build (#12) [auto-repair-deploy]'), true);
+  assert.equal(skips('main', 'Articles : met à jour 5 articles'), false);
+  assert.equal(skips('main', 'auto-repair: Corrige le build (#12)'), false);
+  assert.equal(skips('auto-repair/ci-123', 'x [auto-repair-deploy]'), false);
+  assert.equal(skips('main', 'Titre "$(exit 0)" `exit 0` [auto-repair'), false);
 });
 
 test('fil Telegram : retrouvé dans un commentaire de la PR', () => {

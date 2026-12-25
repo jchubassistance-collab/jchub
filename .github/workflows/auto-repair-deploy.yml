@@ -2,7 +2,9 @@
 # approval on Telegram (app/api/auto-repair/telegram). Nothing reaches production unless every check
 # passes again on the exact commit approved: an approval never overrides a failing check.
 # After deploying, the site is watched for 3 minutes; if it degrades, production goes back to the
-# deployment it was on before. Needs the secrets VERCEL_TOKEN, VERCEL_ORG_ID and VERCEL_PROJECT_ID.
+# deployment it was on before. The merged commit's subject carries [auto-repair-deploy], so Vercel's
+# Git integration skips it (vercel.json "ignoreCommand") and production is deployed once, from here.
+# Needs the secrets VERCEL_TOKEN, VERCEL_ORG_ID and VERCEL_PROJECT_ID.
 name: Auto-repair — déploiement
 
 on:
@@ -80,7 +82,10 @@ jobs:
       - name: Fusion dans main
         id: merge
         run: |
-          gh pr merge "$PR" --squash --match-head-commit "$SHA" --delete-branch
+          # The marker makes Vercel's Git integration skip this commit (vercel.json "ignoreCommand"):
+          # only this workflow deploys it, once, after the checks below.
+          title=$(gh pr view "$PR" --json title --jq .title)
+          gh pr merge "$PR" --squash --match-head-commit "$SHA" --delete-branch --subject "$title (#$PR) [auto-repair-deploy]"
           git fetch -q origin main
           merged_sha=$(git rev-parse origin/main)
           git checkout -q --detach "$merged_sha"

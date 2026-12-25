@@ -256,7 +256,8 @@ export const REPAIR_MESSAGES = {
     title: restored ? 'Production restaurée' : 'Production dégradée',
     subtitle: restored ? `La PR #${pr} dégradait le site : retour à la version précédente.` : `La PR #${pr} dégrade le site et le retour automatique a échoué : remets la version précédente à la main (vercel rollback).`,
     sections: [['📉 Constaté', esc(clip(reason, 600))]],
-    note: restored ? 'Après correction, réactive les déploiements avec : vercel promote <url-du-nouveau-déploiement>.' : undefined,
+    // After any rollback, automatic or by hand, Vercel stops putting new pushes on main into production.
+    note: 'Après un rollback, les pushes sur main sont construits mais plus mis en production : une fois corrigé, réactive avec vercel promote <url-du-nouveau-déploiement>.',
   }),
   status: (repairs: Array<{ number: number; title: string; url: string; labels: string[]; createdAt: string }>) => card(repairs.length
     ? {
