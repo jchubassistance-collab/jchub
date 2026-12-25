@@ -2212,3 +2212,174 @@ body {
     animation: none;
   }
 }
+
+/* ---------------------------------------------------------------------------------------------
+ * End-of-year season (lib/holiday.ts, components/layout/HolidayDecor.tsx): hidden unless the boot
+ * script set <html data-holiday="noel|reveillon|nouvel-an">. Remove this block with those files
+ * after the season.
+ */
+.holiday-banner,
+.holiday-snow,
+.holiday-banner__noel,
+.holiday-banner__reveillon,
+.holiday-banner__new-year,
+.holiday-banner__label,
+.holiday-banner__icon-sparkles { display: none; }
+
+html[data-holiday]:not([data-holiday-closed]) .holiday-banner {
+  position: relative;
+  z-index: 51;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem 1rem;
+  padding: 0.55rem 1rem;
+  color: #fff;
+  font-size: 0.875rem;
+  line-height: 1.35;
+  text-align: center;
+  background:
+    radial-gradient(circle at 12% 50%, rgba(255, 255, 255, 0.14) 0 2px, transparent 3px) 0 0 / 46px 22px,
+    linear-gradient(90deg, #7f1d1d 0%, #b91c1c 48%, #166534 100%);
+  box-shadow: inset 0 -1px 0 rgba(250, 204, 21, 0.55);
+}
+html[data-holiday="reveillon"]:not([data-holiday-closed]) .holiday-banner {
+  background:
+    radial-gradient(circle at 12% 50%, rgba(250, 204, 21, 0.18) 0 1.5px, transparent 2.5px) 0 0 / 38px 20px,
+    linear-gradient(90deg, #111827 0%, #312e81 50%, #7f1d1d 100%);
+}
+html[data-holiday="nouvel-an"]:not([data-holiday-closed]) .holiday-banner {
+  background:
+    radial-gradient(circle at 12% 50%, rgba(250, 204, 21, 0.22) 0 1.5px, transparent 2.5px) 0 0 / 38px 20px,
+    linear-gradient(90deg, #0a1f4d 0%, #123f8c 55%, #4a2a7a 100%);
+}
+html[data-holiday="noel"] .holiday-banner__noel,
+html[data-holiday="reveillon"] .holiday-banner__reveillon,
+html[data-holiday="nouvel-an"] .holiday-banner__new-year { display: inline; }
+
+.holiday-banner__text { font-weight: 600; }
+.holiday-banner__countdown {
+  display: inline-block;
+  min-width: 7.5ch;
+  border-radius: 0.4rem;
+  padding: 0 0.4rem;
+  color: #fde68a;
+  font-variant-numeric: tabular-nums;
+  background: rgba(0, 0, 0, 0.25);
+}
+.holiday-banner__cta {
+  border-radius: 999px;
+  padding: 0.2rem 0.75rem;
+  color: #1f2937;
+  font-weight: 700;
+  background: #facc15;
+  transition: background-color 0.2s ease, transform 0.2s ease;
+}
+.holiday-banner__cta:hover { background: #fde68a; transform: translateY(-1px); }
+.holiday-banner__actions { display: inline-flex; align-items: center; gap: 0.35rem; }
+.holiday-banner__button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 2rem;
+  min-width: 2rem;
+  justify-content: center;
+  border-radius: 999px;
+  padding: 0.25rem 0.6rem;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.14);
+  transition: background-color 0.2s ease;
+}
+.holiday-banner__button:hover { background: rgba(255, 255, 255, 0.26); }
+.holiday-banner__button:focus-visible,
+.holiday-banner__cta:focus-visible { outline: 2px solid #facc15; outline-offset: 2px; }
+
+/* Animation toggle: snow until New Year's Eve, sparkles in January; label by state. */
+html[data-holiday="nouvel-an"] .holiday-banner__icon-snow { display: none; }
+html[data-holiday="nouvel-an"] .holiday-banner__icon-sparkles { display: inline; }
+html[data-holiday]:not([data-holiday="nouvel-an"]):not([data-holiday-snow="off"]) .holiday-banner__label--snow-off,
+html[data-holiday]:not([data-holiday="nouvel-an"])[data-holiday-snow="off"] .holiday-banner__label--snow-on,
+html[data-holiday="nouvel-an"]:not([data-holiday-snow="off"]) .holiday-banner__label--sparkles-off,
+html[data-holiday="nouvel-an"][data-holiday-snow="off"] .holiday-banner__label--sparkles-on { display: inline; }
+
+@media (max-width: 640px) {
+  html[data-holiday]:not([data-holiday-closed]) .holiday-banner { gap: 0.4rem; padding: 0.5rem 0.75rem; font-size: 0.8125rem; }
+  /* Icon only on phones; the label stays readable by screen readers. */
+  .holiday-banner__snow-toggle > .holiday-banner__label {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+  }
+}
+
+/* Snow, then gold sparkles: the same 36 flakes, styled by season. */
+html[data-holiday]:not([data-holiday-snow="off"]) .holiday-snow {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: block;
+  overflow: hidden;
+  pointer-events: none;
+}
+.holiday-snow__flake {
+  position: absolute;
+  top: -12px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 6px rgba(147, 197, 253, 0.9);
+  animation-name: holiday-snowfall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+/* On the light theme white flakes vanish: blue-tinted with a white rim, darker than the site's dots. */
+html:not([data-theme="dark"]) .holiday-snow__flake { background: #7fb0ee; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.95), 0 1px 5px rgba(30, 64, 175, 0.4); }
+html[data-holiday="nouvel-an"] .holiday-snow__flake {
+  border-radius: 1px;
+  background: linear-gradient(135deg, #fff7cc 0%, #facc15 45%, #d97706 100%);
+  box-shadow: 0 0 8px rgba(250, 204, 21, 0.85);
+  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+  animation-name: holiday-sparkle;
+}
+html[data-holiday="nouvel-an"]:not([data-theme="dark"]) .holiday-snow__flake { box-shadow: 0 0 6px rgba(217, 119, 6, 0.7); }
+@keyframes holiday-snowfall {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(var(--holiday-drift, 0), 105vh, 0); }
+}
+@keyframes holiday-sparkle {
+  0% { transform: translate3d(0, 0, 0) scale(0.7) rotate(0deg); }
+  25% { transform: translate3d(calc(var(--holiday-drift, 0) * 0.25), 26vh, 0) scale(1.35) rotate(90deg); }
+  50% { transform: translate3d(calc(var(--holiday-drift, 0) * 0.5), 52vh, 0) scale(0.75) rotate(180deg); }
+  75% { transform: translate3d(calc(var(--holiday-drift, 0) * 0.75), 78vh, 0) scale(1.35) rotate(270deg); }
+  100% { transform: translate3d(var(--holiday-drift, 0), 105vh, 0) scale(0.7) rotate(360deg); }
+}
+
+/* Confetti: one burst at midnight or on the first visit of the year (HolidayConfetti). */
+.holiday-confetti {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  overflow: hidden;
+  pointer-events: none;
+}
+.holiday-confetti__piece {
+  position: absolute;
+  top: -24px;
+  border-radius: 2px;
+  opacity: 0;
+  animation-name: holiday-confetti-fall;
+  /* A quick burst, then a slow flutter down. */
+  animation-timing-function: cubic-bezier(0.15, 0.45, 0.55, 0.95);
+  animation-fill-mode: forwards;
+}
+@keyframes holiday-confetti-fall {
+  0% { opacity: 1; transform: translate3d(0, 0, 0) rotate(0deg); }
+  50% { transform: translate3d(calc(var(--confetti-drift, 0) * 0.6), 50vh, 0) rotate(calc(var(--confetti-spin, 540deg) * 0.5)); }
+  88% { opacity: 1; }
+  100% { opacity: 0; transform: translate3d(var(--confetti-drift, 0), 110vh, 0) rotate(var(--confetti-spin, 540deg)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-holiday] .holiday-snow,
+  .holiday-confetti,
+  .holiday-banner__snow-toggle { display: none !important; }
+}

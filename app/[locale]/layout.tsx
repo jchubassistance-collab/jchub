@@ -7,6 +7,7 @@ import { setRequestLocale } from 'next-intl/server';
 import '../globals.css';
 import '../dark-theme.css';
 import { THEME_BOOT_SCRIPT } from '@/lib/theme';
+import { HOLIDAY_BOOT_SCRIPT } from '@/lib/holiday';
 import { AppChrome } from '@/components/layout/AppChrome';
 import { AnalyticsConsent } from '@/components/AnalyticsConsent';
 import { PwaRegister } from '@/components/PwaRegister';
@@ -71,6 +72,8 @@ export default async function LocaleLayout({ children, params }: { children: Rea
     <html lang={locale} data-scroll-behavior="smooth" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
+        {/* End-of-year decoration, decided in the browser from the date (lib/holiday.ts). */}
+        <script dangerouslySetInnerHTML={{ __html: HOLIDAY_BOOT_SCRIPT }} />
         <link rel="alternate" type="application/rss+xml" href={`/${locale}/rss.xml`} />
       </head>
       <body>

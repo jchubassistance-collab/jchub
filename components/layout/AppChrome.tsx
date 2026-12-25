@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowUp } from 'lucide-react';
 import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
+import { HolidayBanner, HolidayConfetti, HolidaySnow } from '@/components/layout/HolidayDecor';
 import { InsightsTracker } from '@/components/insights/InsightsTracker';
 import { usePathname as useInternalPathname } from '@/i18n/navigation';
 import { bilingual } from '@/i18n/copy';
@@ -88,7 +89,10 @@ export function AppChrome({ children, isAdminHost = false }: { children: React.R
 
   return (
     <>
+      <HolidayBanner />
       <Header />
+      <HolidaySnow />
+      <HolidayConfetti />
       <main className="min-h-screen animate-page-in">{children}</main>
       <Footer />
       <InsightsTracker />
