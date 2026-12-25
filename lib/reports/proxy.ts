@@ -7,7 +7,7 @@
 import type { NextRequest } from 'next/server';
 import { clientIpFromHeaders, isCloudflareIp } from '@/lib/client-ip';
 import {
-  buildRequestEntry, isReportId, newReportId, redactPath, reportIdTime, requestPath, shouldTrackRequest, truncate,
+  buildRequestEntry, isReportId, isSuspiciousPath, newReportId, redactPath, reportIdTime, requestPath, shouldTrackRequest, truncate,
   visitorLocation, type StoredRequest,
 } from '@/lib/reports/core';
 import { hasReportsDatabase, rtdbUpdate } from '@/lib/reports/rtdb';
@@ -38,10 +38,29 @@ export function requestVisitor(headers: HeaderReader) {
   return { ip: clientIpFromHeaders(headers), viaCloudflare, ...visitorLocation(headers, viaCloudflare) };
 }
 
+/**
+ * Known vulnerability scanners and directory-enumeration tools do not represent visitors.
+ * Search/social crawlers are deliberately not included: their visits remain visible in reports.
+ */
+const NOISY_SCANNER_USER_AGENT =
+  /(?:zgrab|masscan|nmap|nikto|sqlmap|censys|shodan|nessus|acunetix|wpscan|nuclei|gobuster|dirbuster|feroxbuster)/i;
+
 /** Proxy: the id of a new entry for this request, or '' when it is not logged. */
 export function startRequestReport(request: NextRequest): string {
   if (!reportsEnabled()) return '';
-  const tracked = shouldTrackRequest({ pathname: request.nextUrl.pathname, method: request.method, get: (name) => request.headers.get(name) });
+
+  const pathname = request.nextUrl.pathname;
+  const userAgent = request.headers.get('user-agent') || '';
+
+  // Probe paths and known vulnerability scanners are noise for visitor analytics. They are
+  // intentionally left to the hosting/WAF security logs rather than written to the site reports.
+  if (isSuspiciousPath(pathname) || NOISY_SCANNER_USER_AGENT.test(userAgent)) return '';
+
+  const tracked = shouldTrackRequest({
+    pathname,
+    method: request.method,
+    get: (name) => request.headers.get(name),
+  });
   return tracked ? newReportId('r') : '';
 }
 
