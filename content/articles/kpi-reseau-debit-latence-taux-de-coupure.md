@@ -22,9 +22,10 @@ author: Jessy Ngnambongo
 image: >-
   /api/article-cover?title=C%E2%80%99est+quoi+un+KPI+r%C3%A9seau+%3F+D%C3%A9bit%2C+latence%2C+coupures+expliqu%C3%A9s&category=R%C3%A9seau+%26+T%C3%A9l%C3%A9com
 readTime: 4 min
-status: scheduled
+status: published
+publishedAt: '2026-12-25T09:11:07.602Z'
 scheduledFor: '2026-12-15T07:00:00.000Z'
-updatedAt: '2026-11-04T14:17:53.301Z'
+updatedAt: '2026-12-25T09:11:07.602Z'
 ---
 « Le réseau est mauvais. » Tout le monde l’a déjà dit, mais mauvais comment ? Lent à charger une vidéo, saccadé en appel, ou carrément coupé ? Les ingénieurs télécom mesurent la qualité d’un réseau avec des **KPI** (Key Performance Indicators, indicateurs clés de performance). Les connaître t’aide à décrire précisément un problème, à comparer des offres et à comprendre un test de débit.
 

@@ -21,9 +21,10 @@ author: Jessy Ngnambongo
 image: >-
   /api/article-cover?title=4G+vs+5G+%3A+ce+qui+change+vraiment+au+quotidien&category=R%C3%A9seau+%26+T%C3%A9l%C3%A9com
 readTime: 4 min
-status: scheduled
+status: published
+publishedAt: '2026-12-25T09:11:01.865Z'
 scheduledFor: '2026-12-24T07:00:00.000Z'
-updatedAt: '2026-11-04T14:17:55.306Z'
+updatedAt: '2026-12-25T09:11:01.865Z'
 ---
 Les publicités promettent des téléchargements « instantanés » et une révolution. Dans la vraie vie, beaucoup d’utilisateurs passés à la 5G ne voient presque pas de différence. Les deux sont vrais : la 5G apporte de vrais progrès, mais pas toujours là où on les attend. Voici ce qui change concrètement.
 

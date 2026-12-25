@@ -18,9 +18,10 @@ author: Jessy Ngnambongo
 image: >-
   /api/article-cover?title=Comment+%C3%A9crire+un+bon+prompt+%3A+exemples+avant%2Fapr%C3%A8s&category=IA+%26+Automatisation
 readTime: 4 min
-status: scheduled
+status: published
+publishedAt: '2026-12-25T09:11:05.833Z'
 scheduledFor: '2026-12-17T07:00:00.000Z'
-updatedAt: '2026-11-04T14:17:53.955Z'
+updatedAt: '2026-12-25T09:11:05.833Z'
 ---
 Deux personnes posent « la même question » à une IA et obtiennent des réponses très différentes. La différence n’est presque jamais l’outil : c’est la **demande**, le prompt. Bonne nouvelle, écrire un bon prompt n’a rien de magique. Ça tient en cinq ingrédients, que voici, avec quatre exemples réécrits.
 

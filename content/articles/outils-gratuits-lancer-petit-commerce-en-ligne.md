@@ -20,9 +20,10 @@ author: Jessy Ngnambongo
 image: >-
   /api/article-cover?title=Les+outils+gratuits+pour+lancer+ton+petit+commerce+en+ligne&category=Entrepreneuriat
 readTime: 4 min
-status: scheduled
+status: published
+publishedAt: '2026-12-25T09:11:09.302Z'
 scheduledFor: '2026-12-22T07:00:00.000Z'
-updatedAt: '2026-11-04T14:17:54.649Z'
+updatedAt: '2026-12-25T09:11:09.302Z'
 ---
 Tu vends déjà à ton entourage, sur WhatsApp ou au marché, et tu veux passer à la vitesse supérieure en ligne ? Bonne nouvelle : pour démarrer, tu n’as besoin ni d’un gros budget ni d’un développeur. Il te faut une identité claire, un moyen simple d’être contacté, de belles photos et des documents propres. Voici les outils gratuits pour chaque étape.
 

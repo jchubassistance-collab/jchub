@@ -20,9 +20,10 @@ author: Jessy Ngnambongo
 image: >-
   /api/article-cover?title=5+fa%C3%A7ons+d%E2%80%99utiliser+l%E2%80%99IA+pour+gagner+du+temps+quand+on+code&category=IA+%26+Automatisation
 readTime: 4 min
-status: scheduled
+status: published
+publishedAt: '2026-12-25T09:11:04.291Z'
 scheduledFor: '2026-12-10T07:00:00.000Z'
-updatedAt: '2026-11-04T14:17:52.617Z'
+updatedAt: '2026-12-25T09:11:04.291Z'
 ---
 Les assistants d’IA ne remplacent pas un développeur, mais ils peuvent lui faire gagner des heures chaque semaine, à condition de les utiliser là où ils sont bons et de vérifier ce qu’ils produisent. Voici cinq usages concrets, testés au quotidien, avec pour chacun le piège à éviter.
 
