@@ -12,8 +12,9 @@
  * Real output (CLI 68.x, Pro): services[] = { name, product, quantity, unit, cost, included: false,
  * category: 'usage' | 'subscription' }, creditBalance = { allocated, used, remaining, currency },
  * period = { from, to }, totals = { cost }.
+ * No imports (like policy.ts): the messages are returned as cards that the script lays out with
+ * card() from ./telegram.ts.
  */
-import { card, esc } from './telegram.ts';
 
 export type Meter = {
   name: string;
@@ -207,8 +208,18 @@ export function decide(report: UsageReport, previous: UsageState | null, thresho
 }
 
 // ---------------------------------------------------------------------------------------------
-// Messages
+// Messages: the shape card() of ./telegram.ts lays out. Values are escaped here.
 
+export type UsageCard = {
+  icon: string;
+  title: string;
+  subtitle?: string;
+  fields?: Array<[string, string]>;
+  sections?: Array<[string, string]>;
+  note?: string;
+};
+
+const esc = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const number = (value: number, digits = value < 10 ? 2 : 0) => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: digits }).format(value);
 const money = (value: number, currency: string) => (currency === 'USD' ? `${number(value, 2)} $` : `${number(value, 2)} ${esc(currency)}`);
 const amount = (value: number, unit: string) => (unit === 'USD' ? money(value, unit) : `${number(value)}${unit ? ` ${esc(unit)}` : ''}`);
@@ -220,7 +231,7 @@ function bar(percent: number): string {
   return `${'▰'.repeat(filled)}${'▱'.repeat(10 - filled)}`;
 }
 
-export function usageAlert(decision: UsageDecision, report: UsageReport): string {
+export function usageAlert(decision: UsageDecision, report: UsageReport): UsageCard {
   const top = decision.watched[0]?.level ?? 0;
   const pro = report.plan === 'pro';
   const title = top >= 3
@@ -234,7 +245,7 @@ export function usageAlert(decision: UsageDecision, report: UsageReport): string
     `${bar(item.percent ?? 0)} ${number(item.percent ?? 0, 0)} % · ${amount(item.used, item.unit)} sur ${amount(item.included ?? 0, item.unit)}`,
   ].join('\n'));
   const costs = report.topCosts.map((item) => `• ${esc(item.name)} · ${money(item.cost, report.currency)} <i>(${amount(item.quantity, item.unit)})</i>`);
-  return card({
+  return {
     icon: top >= 3 ? '🚨' : '📈',
     title,
     subtitle,
@@ -252,12 +263,12 @@ export function usageAlert(decision: UsageDecision, report: UsageReport): string
       ].join('\n')],
     ],
     note: 'Contrôle quotidien depuis GitHub Actions : il ne consomme rien sur Vercel.',
-  });
+  };
 }
 
-export function limitsMissingMessage(report: UsageReport): string {
+export function limitsMissingMessage(report: UsageReport): UsageCard {
   const names = report.meters.slice(0, 12).map((item) => `• ${esc(item.name)} · ${amount(item.used, item.unit)}`).join('\n');
-  return card({
+  return {
     icon: '🔎',
     title: 'Vercel · quotas illisibles',
     subtitle: 'La CLI donne la consommation mais pas les quotas inclus : je ne peux pas calculer de pourcentage.',
@@ -266,5 +277,5 @@ export function limitsMissingMessage(report: UsageReport): string {
       ['À faire une fois', 'Ajouter la variable GitHub <code>VERCEL_USAGE_LIMITS</code> avec les quotas de la page Vercel → Usage, par exemple :\n<code>{"Function Invocations": 1000000}</code>'],
     ],
     note: 'Ce message n’est envoyé qu’une fois.',
-  });
+  };
 }

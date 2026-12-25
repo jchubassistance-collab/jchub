@@ -12,7 +12,7 @@
  * --dry-run prints the message instead of sending it, and leaves the state as it was.
  */
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { notifyAdmins, linkKeyboard } from '../../lib/auto-repair/telegram.ts';
+import { card, notifyAdmins, linkKeyboard } from '../../lib/auto-repair/telegram.ts';
 import { decide, limitsMissingMessage, parseLimits, parseThresholds, readUsage, usageAlert } from '../../lib/auto-repair/usage.ts';
 
 const env = process.env;
@@ -72,8 +72,8 @@ summary([
 const keyboard = linkKeyboard([['📊 Vercel Usage', 'https://vercel.com/dashboard/usage'], ['⚙️ Contrôle', env.RUN_URL]]);
 
 const messages = [];
-if (decision.alert) messages.push(usageAlert(decision, report));
-if (decision.askLimits) messages.push(limitsMissingMessage(report));
+if (decision.alert) messages.push(card(usageAlert(decision, report)));
+if (decision.askLimits) messages.push(card(limitsMissingMessage(report)));
 
 for (const html of messages) {
   if (dryRun) {

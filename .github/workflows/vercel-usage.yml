@@ -33,8 +33,7 @@ jobs:
       AUTOREPAIR_TELEGRAM_ADMIN_IDS: ${{ secrets.AUTOREPAIR_TELEGRAM_ADMIN_IDS }}
       VERCEL_USAGE_LIMITS: ${{ vars.VERCEL_USAGE_LIMITS }}
       VERCEL_USAGE_THRESHOLDS: ${{ vars.VERCEL_USAGE_THRESHOLDS }}
-      USAGE_JSON: ${{ runner.temp }}/usage.json
-      USAGE_STATE: ${{ runner.temp }}/usage-state.json
+      # The runner context is not available here, only in steps: files live in $RUNNER_TEMP.
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
       - uses: actions/checkout@v4
@@ -55,13 +54,17 @@ jobs:
       - name: Lecture de la consommation
         id: read
         run: |
-          if [ -n "$VERCEL_ORG_ID" ] && npx -y vercel@68.1.0 billing usage --json --non-interactive --token "$VERCEL_TOKEN" --scope "$VERCEL_ORG_ID" > "$USAGE_JSON"; then
+          out="$RUNNER_TEMP/usage.json"
+          if [ -n "$VERCEL_ORG_ID" ] && npx -y vercel@68.1.0 billing usage --json --non-interactive --token "$VERCEL_TOKEN" --scope "$VERCEL_ORG_ID" > "$out"; then
             exit 0
           fi
-          npx -y vercel@68.1.0 billing usage --json --non-interactive --token "$VERCEL_TOKEN" > "$USAGE_JSON"
+          npx -y vercel@68.1.0 billing usage --json --non-interactive --token "$VERCEL_TOKEN" > "$out"
 
       - name: Contrôle des quotas
         run: node --experimental-strip-types scripts/auto-repair/usage-check.mjs
+        env:
+          USAGE_JSON: ${{ runner.temp }}/usage.json
+          USAGE_STATE: ${{ runner.temp }}/usage-state.json
 
       - name: Enregistrer l'état
         if: success()

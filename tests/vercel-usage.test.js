@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   CREDIT_METER, decide, levelOf, limitsMissingMessage, parseLimits, parseThresholds, readUsage, usageAlert,
 } from '../lib/auto-repair/usage.ts';
+import { card } from '../lib/auto-repair/telegram.ts';
 
 // Shape of the real `vercel billing usage --json` output of a Pro team (CLI 68.x, December 2026).
 const pro = (used, extra = []) => ({
@@ -111,11 +112,11 @@ test('decide asks once for the quotas on Hobby when none can be read', () => {
 
 test('the Pro alert shows the credit, the overage and the top costs, escaped', () => {
   const report = readUsage(pro(31, [{ name: '<Sandbox>', quantity: 2, unit: 'hour', cost: 9, category: 'usage' }]));
-  const html = usageAlert(decide(report, null), report);
+  const html = card(usageAlert(decide(report, null), report));
   assert.match(html, /crédit dépassé/);
   assert.match(html, /Facturé en plus<\/b> · 11 \$/);
   assert.match(html, /&lt;Sandbox&gt; · 9 \$/);
   assert.match(html, /du 24\/12\/2026 au 24\/01\/2027/);
   assert.match(html, /Spend Management/);
-  assert.match(limitsMissingMessage(readUsage({ services: [{ name: 'A<b>', quantity: 1 }] })), /A&lt;b&gt;/);
+  assert.match(card(limitsMissingMessage(readUsage({ services: [{ name: 'A<b>', quantity: 1 }] }))), /A&lt;b&gt;/);
 });
