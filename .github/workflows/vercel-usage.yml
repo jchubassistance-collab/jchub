@@ -1,0 +1,79 @@
+# Daily Vercel usage check: alerts the admin on the auto-repair Telegram bot when the monthly usage
+# credit of the Pro plan climbs past 70 %, 90 %, 100 % (then every further 50 %, which is billed),
+# or on Hobby when a quota nears the point where Vercel pauses the project (December 2026: two weeks
+# offline). Runs on GitHub, so it costs nothing on Vercel. Reads only: nothing is changed on the
+# site or on Vercel. Rules: lib/auto-repair/usage.ts.
+# Needs the secrets VERCEL_TOKEN, AUTOREPAIR_TELEGRAM_BOT_TOKEN, AUTOREPAIR_TELEGRAM_ADMIN_IDS
+# (VERCEL_ORG_ID is used as the scope when set). Optional variables: VERCEL_USAGE_LIMITS (JSON of
+# included amounts, when the CLI does not give them), VERCEL_USAGE_THRESHOLDS ("70,90").
+name: Consommation Vercel
+
+on:
+  schedule:
+    # 6:00 UTC = 7:00 in Brazzaville.
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: vercel-usage
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  usage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      AUTOREPAIR_TELEGRAM_BOT_TOKEN: ${{ secrets.AUTOREPAIR_TELEGRAM_BOT_TOKEN }}
+      AUTOREPAIR_TELEGRAM_ADMIN_IDS: ${{ secrets.AUTOREPAIR_TELEGRAM_ADMIN_IDS }}
+      VERCEL_USAGE_LIMITS: ${{ vars.VERCEL_USAGE_LIMITS }}
+      VERCEL_USAGE_THRESHOLDS: ${{ vars.VERCEL_USAGE_THRESHOLDS }}
+      USAGE_JSON: ${{ runner.temp }}/usage.json
+      USAGE_STATE: ${{ runner.temp }}/usage-state.json
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # Levels already announced, so the same alert is not sent every day.
+      - name: État précédent
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/usage-state.json
+          key: vercel-usage-${{ github.run_id }}
+          restore-keys: vercel-usage-
+
+      # 68.1.0: first version that also reads Hobby usage against the included amounts.
+      - name: Lecture de la consommation
+        id: read
+        run: |
+          if [ -n "$VERCEL_ORG_ID" ] && npx -y vercel@68.1.0 billing usage --json --non-interactive --token "$VERCEL_TOKEN" --scope "$VERCEL_ORG_ID" > "$USAGE_JSON"; then
+            exit 0
+          fi
+          npx -y vercel@68.1.0 billing usage --json --non-interactive --token "$VERCEL_TOKEN" > "$USAGE_JSON"
+
+      - name: Contrôle des quotas
+        run: node --experimental-strip-types scripts/auto-repair/usage-check.mjs
+
+      - name: Enregistrer l'état
+        if: success()
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/usage-state.json
+          key: vercel-usage-${{ github.run_id }}
+
+      - name: Prévenir si la consommation est illisible
+        if: failure()
+        run: |
+          node --experimental-strip-types --input-type=module -e "
+            const { notifyAdmins, card, linkKeyboard } = await import('./lib/auto-repair/telegram.ts');
+            await notifyAdmins(card({ icon: '⚠️', title: 'Vercel · contrôle de consommation en échec', subtitle: 'Je n’ai pas pu lire la consommation : le site n’est plus surveillé tant que ce n’est pas réglé.', note: 'Causes probables : VERCEL_TOKEN expiré ou sans accès, ou CLI Vercel modifiée.' }), { keyboard: linkKeyboard([['⚙️ Contrôle', process.env.RUN_URL]]) });
+          "
