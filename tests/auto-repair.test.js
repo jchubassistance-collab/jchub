@@ -149,7 +149,7 @@ test('vercel.json ignoreCommand : saute seulement les commits fusionnés par le 
   const { ignoreCommand } = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'));
   const workflow = readFileSync(new URL('../.github/workflows/auto-repair-deploy.yml', import.meta.url), 'utf8');
   assert.match(workflow, /gh pr merge "\$PR" --squash --match-head-commit "\$SHA" --delete-branch --subject "\$title \(#\$PR\) \[auto-repair-deploy\]"/);
-  assert.ok(ignoreCommand.includes('[auto-repair-deploy]'));
+  assert.ok(ignoreCommand.includes('auto-repair-deploy'));
   // Vercel: exit 0 skips the build, anything else builds.
   const skips = (ref, message) => {
     const run = spawnSync('sh', ['-c', ignoreCommand], { env: { ...process.env, VERCEL_GIT_COMMIT_REF: ref, VERCEL_GIT_COMMIT_MESSAGE: message } });
@@ -160,6 +160,10 @@ test('vercel.json ignoreCommand : saute seulement les commits fusionnés par le 
   assert.equal(skips('main', 'auto-repair: Corrige le build (#12) [auto-repair-deploy]'), true);
   assert.equal(skips('main', 'Articles : met à jour 5 articles'), false);
   assert.equal(skips('main', 'auto-repair: Corrige le build (#12)'), false);
+  // Vercel passes the whole message: a commit that only mentions the marker in its body still deploys.
+  assert.equal(skips('main', 'Auto-repair : un seul déploiement\n\nLe titre porte [auto-repair-deploy]'), false);
+  assert.equal(skips('main', 'Le marqueur [auto-repair-deploy] au milieu du titre'), false);
+  assert.equal(skips('main', 'auto-repair: Corrige (#12) [auto-repair-deploy]\n\n* détail'), true);
   assert.equal(skips('auto-repair/ci-123', 'x [auto-repair-deploy]'), false);
   assert.equal(skips('main', 'Titre "$(exit 0)" `exit 0` [auto-repair'), false);
 });
